@@ -12,7 +12,7 @@ export async function share({ manifest, read, key, keep, progress }) {
     if (report.errors.length) throw Object.assign(new Error(report.errors[0]), { report }); progress?.('Asking for a place');
     const begun = await ask('POST', { manifest, key, sizes: Object.fromEntries([...files].map(([f, b]) => [f, b.length])) }); await keep?.(manifest.id, begun.key); let sent = 0;
     for (const f of filesOf(manifest)) {
-        const b = files.get(f); progress?.(`Uploading ${f}, ${(sent / 1048576).toFixed(1)} of ${(report.bytes / 1048576).toFixed(1)} MB`); let r;
+        const b = files.get(f); progress?.(`Uploading ${f}, ${(b.length / 1048576).toFixed(1)} MB${sent ? `, after ${(sent / 1048576).toFixed(1)} MB` : ''} of ${(report.bytes / 1048576).toFixed(1)}`); let r;
         for (let i = 0; ; i++) { r = await fetch(begun.uploads[f], { method: 'PUT', body: b }).catch(() => null); if (r?.ok || i > 1 || r && r.status < 500) break; await new Promise(q => setTimeout(q, 1500)); }
         if (!r?.ok) throw new Error(`${f} did not upload${r ? ` (${r.status})` : ''}. Try again.`); sent += b.length;
     }

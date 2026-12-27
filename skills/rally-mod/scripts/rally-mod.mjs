@@ -13,7 +13,7 @@ import { share, unshare } from './lib/share.js';
 
 const HELP = `rally-mod new <car|livery|sponsors> "Name"      starts a mod from a working template
 rally-mod stage <route file> "Name"             makes a stage from a GPX, KML or GeoJSON route
-rally-mod stage --invent <number> "Name"        makes a stage on an invented road; another number, another road
+rally-mod stage --invent <number> "Name"        makes a stage on an invented road; another number from 1 to 9999, another road
 rally-mod check [folder or address]             says what is wrong, if anything
 rally-mod publish [folder]                      checks it and puts it in the game for everybody; again with a higher version to update it
 rally-mod remove <id>                           takes your own mod off and deletes its files
@@ -30,10 +30,11 @@ For new and stage:
   --source <text>           where something in it came from; repeat it for each
 
 For stage:
+  --km <0.5 to 15>          how long an invented road is (default 4.5)
   --surface gravel|tarmac   --width <metres, 3 to 9>   --woods <percent, 0 to 100>
   --sky ${Object.keys(SKIES).join('|')}
   --plain                   do not fetch the real hills, houses, woods and lakes`;
-const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
+const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
 const say = (mark, list) => list.forEach(t => console.log(`  ${mark} ${t}`)), folder = async path => { try { return (await stat(path)).isDirectory(); } catch { return false; } }, here = path => relative(process.cwd(), path) || '.';
 const manifestIn = async top => { const b = await readFile(join(top, 'mod.json'), 'utf8').catch(() => null); if (b === null) return null; try { return JSON.parse(b.replace(/^\ufeff/, '')); } catch (e) { throw new Error(`mod.json is not valid JSON: ${e.message}`); } };
 const describe = (m, r) => { console.log(`${m.name ?? 'This mod'}, ${TYPES[m.type]?.toLowerCase() ?? 'unknown kind'}, ${filesOf(m).length} files, ${(r.bytes / 1048576).toFixed(1)} MB`); if (Object.keys(r.facts).length) console.log(`  ${Object.entries(r.facts).map(([k, v]) => `${k} ${v}`).join(', ')}`); say('✗', r.errors); say('!', r.warnings); if (r.errors.length) { console.log(`\n${r.errors.length} to fix.`); process.exitCode = 1; } return !r.errors.length; };
@@ -57,13 +58,13 @@ async function start(type, name) {
     await mkdir(top, { recursive: true }); await cp(new URL(`../templates/${type}`, import.meta.url), top, { recursive: true, force: false }); await write(top, m, false); console.log(`${top}\nIt works as it is. Now replace ${filesOf({ type, [type]: own }).join(' and ')} and say in mod.json where the new files came from.\n`); await check(top);
 }
 
-function invented(seed) { const points = []; let a = seed, x = 0, z = 0; for (let i = 0; i < 190; i++) { a += Math.sin(i * .37 + seed) * .26 + Math.sin(i * .113 + seed * 2) * .1; a += (seed - a) * .02; x += Math.sin(a) * 24; z += Math.cos(a) * 24; points.push({ lat: 54 + z / 110540, lon: 22 + x / 65430 }); } return points; }
+function invented(seed, km) { const points = []; let a = seed, x = 0, z = 0; for (let i = 0; i < Math.round(km * 1000 / 24) + 1; i++) { a += Math.sin(i * .37 + seed) * .26 + Math.sin(i * .113 + seed * 2) * .1; a += (seed - a) * .02; x += Math.sin(a) * 24; z += Math.cos(a) * 24; points.push({ lat: 54 + z / 110540, lon: 22 + x / 65430 }); } return points; }
 const number = (key, fallback, low, high) => { if (o[key] === undefined) return fallback; const v = Number(o[key]); if (!Number.isFinite(v) || v < low || v > high) throw new Error(`--${key} must be a number from ${low} to ${high}.`); return v; }, oneOf = (key, list, fallback) => { const v = o[key] ?? fallback; if (!list.includes(v)) throw new Error(`--${key} must be ${list.join(', ')}.`); return v; };
 async function stage(...given) {
     const invent = o.invent !== undefined, [route, name] = invent ? [null, given[0]] : given; if (!name || !invent && !route) throw new Error('Say which route and what it is called: rally-mod stage route.gpx "Forest Loop"');
     const top = full(o.out ?? slug(name)), old = await manifestIn(top); if (old && old.type !== 'stage') throw new Error(`${basename(top)} holds a ${old.type}, not a stage.`);
     const seed = number('invent', 1, 1, 9999), surface = oneOf('surface', ['gravel', 'tarmac'], 'gravel'), sky = oneOf('sky', Object.keys(SKIES), old?.stage?.sky ?? (surface === 'tarmac' ? 'col_de_turini_full' : 'baranowo')), width = number('width', 5.5, 3, 9), woods = number('woods', 55, 0, 100);
-    const [{ readRoute }, places, { makeStage, tryStage }, { routePicture }, { openPack, Physics }, { default: create }] = await Promise.all(['route', 'places', 'stage_maker', 'png', 'physics'].map(f => import(`./lib/${f}.js`)).concat(import('./physics/rally.js'))), points = invent ? invented(seed) : readRoute(await readFile(route, 'utf8'), basename(route));
+    const [{ readRoute }, places, { makeStage, tryStage }, { routePicture }, { openPack, Physics }, { default: create }] = await Promise.all(['route', 'places', 'stage_maker', 'png', 'physics'].map(f => import(`./lib/${f}.js`)).concat(import('./physics/rally.js'))), points = invent ? invented(seed, number('km', 4.5, .5, 15)) : readRoute(await readFile(route, 'utf8'), basename(route));
     const m = manifestOf({ name, id: old?.id, type: 'stage', ...about(old), sources: [], preview: old?.preview ?? 'preview.png', stage: { ...old?.stage, pack: ['stage.pack.gz'], sky } }), real = {}, credits = [], soft = []; m.sources = [...new Set([...o.source ?? old?.sources?.filter(s => !Object.values(places.CREDITS).includes(s)) ?? [invent ? 'Road invented by the rally-mod stage maker' : `Route from ${basename(route)}`]])];
     const wrong = checkManifest(m).errors; if (wrong.length) throw new Error(wrong.join('\n'));
     const module = await create({ wasmBinary: await readFile(new URL('./physics/rally.wasm', import.meta.url)) });

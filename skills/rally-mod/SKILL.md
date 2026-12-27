@@ -22,20 +22,23 @@ Ask where the material comes from if you were not told. Do not go on with:
 
 `rights` in `mod.json` is `own`, `permission` or `licensed`, and `sources` has one true line for each thing used. Never guess these. Use the author name the person gives you, not one found on their computer.
 
+`licence` says what others may do with the mod. It is `CC-BY-4.0` unless you add `--licence`: anybody may use and change it if they name the author. Tell the person, and use another if they want one; `--help` lists them.
+
 ## 2. Make it
 
 ### Stage
 
 ```sh
 rally-mod stage route.gpx "Forest Loop" --author "Name" --surface gravel --width 5.5
-rally-mod stage --invent 7 "Forest Loop" --author "Name"
+rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 ```
 
 - `templates/stage/route.gpx` in this skill is a road to try it with, using `--plain`.
 - The route is 0.5 to 30 km long and is driven in the order it is drawn. Any map or running app exports one. If you have only a description of a road, ask for a file: do not make up coordinates for a real road.
+- `--invent` makes up a road: any number from 1 to 9999, each a different one, `--km` long (4.5 if you leave it out). Its bends cannot be asked for, so make a few with `--out`, compare their `preview.png` and keep one. For an invented road of a certain shape you may also write the GPX file yourself; add `--plain`, so that no real place's hills and houses end up in it.
 - A real route gets its real hills, houses, woods and lakes. This sends the route's coordinates to AWS Terrain Tiles and OpenStreetMap, so say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody.
 - `--woods` counts only where no real woods were found.
-- It ends with a test drive. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route.
+- It ends with a test drive of the first 20 seconds. Nothing checks the rest but somebody driving it. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route.
 - Run the same command again to change it. What you edited in `mod.json` stays.
 - There are no bridges, tunnels or snow. Where a road crosses itself at another height, one level cuts through the other.
 
@@ -71,11 +74,11 @@ rally-mod stage --invent 7 "Forest Loop" --author "Name"
 
 `rally-mod check <folder>` must end with "Ready to share." Fix every ✗. Read each ! and say which ones you leave.
 
-The check cannot see whether it looks right. Ask the person to open the game's **Mods** page, choose **Open a folder**, pick the folder and drive. For a car, ask about wheels in the arches, the direction it faces, and the glass.
+The check cannot see whether it looks right. Ask the person to open the game's **Mods** page, choose **Open a folder**, pick the folder and drive. For a car, ask about wheels in the arches, the direction it faces, and the glass. If they would rather not, go on, and say that nobody has driven it.
 
 ## 4. Publish
 
-Ask first. Publishing makes the mod public, with the author name in `mod.json`, and anybody can download its files. Say that by publishing they confirm that:
+Ask first, unless they have already told you to publish. Either way tell them what it means. Publishing makes the mod public, with the author name in `mod.json`, and anybody can download its files under its licence. Say that by publishing they confirm that:
 
 - they may share everything in it;
 - nothing in it comes from another game;
@@ -100,13 +103,13 @@ If it is refused:
 | Raise "version" | Raise `version` in `mod.json`. A version is published once. |
 | The most is 60 MB | Make textures smaller, or the stage shorter. |
 | 10 uploads in a day | Stop and go on tomorrow. Check and drive locally instead of publishing to try things. |
-| Taken off | Somebody complained about this mod. Do not publish it again under another id. |
+| This mod was taken off | We took it down after a complaint. Do not publish it again under another id. |
 | The register is full, or cannot be reached | Keep the folder and try later. Until then others can play it from the folder, or from a public Git repository whose address they paste on the Mods page. |
 
 ## Update one, or take it off
 
-Change the files, raise `version`, check, and run `rally-mod publish <folder>` again. Never change `id`: that would be a second mod.
+Change the files or the texts in `mod.json`, such as `description`, raise `version` there, check, and run `rally-mod publish <folder>` again. Never change `id`: that would be a second mod.
 
-`rally-mod remove <id>` takes it off and deletes its files from the server. Copies people already have keep working. Ask before you run it.
+`rally-mod remove <id>` takes it off and deletes its files from the server. Copies people already have keep working. Ask before you run it, unless they asked for it. The id stays theirs: keep the key, and `publish` puts the mod back, with any version.
 
 `rally-mod list` shows what is in the game, and which of those have their key on this computer.

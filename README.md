@@ -24,6 +24,7 @@ By hand, the same commands work on their own with Node 20:
 
 ```sh
 npx github:jsobolew/rally-mods stage route.gpx "Forest Loop"
+npx github:jsobolew/rally-mods stage --invent 7 --km 2 "Copper Hollow"
 npx github:jsobolew/rally-mods new car "Morav Kestrel"
 npx github:jsobolew/rally-mods check morav-kestrel
 npx github:jsobolew/rally-mods publish morav-kestrel
