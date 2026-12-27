@@ -94,7 +94,7 @@ It checks the published version and adds one small file with the repository's ad
 
 Registering says that they may share what is in the mod, that nothing in it comes from another game, and that it carries no real company's marks without permission. Tell them so when you ask. The rules: https://github.com/jsobolew/rally-mods/blob/main/RULES.md
 
-A pull request for the person's own repository is picked up on a timer, checked and merged by itself; allow a quarter of an hour. After a fix it is checked again by itself, with no need to reopen it. If it stays open, the answer on it says what to fix or that somebody has to look. Do not say the mod is listed until it is.
+Somebody at the register looks at the pull request and adds the mod to the list. Until then anybody can add it on the game's Mods page by its address. Do not say the mod is listed until it is.
 
 ## A new version
 

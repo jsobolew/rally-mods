@@ -7,7 +7,42 @@ export function openPack(buffer) {
     const bytes = new Uint8Array(buffer);
     if (new TextDecoder().decode(bytes.subarray(0, 8)) !== 'RWEBPK01') throw new Error('Not a stage pack');
     const size = new DataView(buffer).getUint32(8, true), meta = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + size)));
-    return { meta, buffer, section(name, Type = Uint8Array) { const [at, n] = meta.sections[name]; return new Type(buffer, 12 + size + at, n / Type.BYTES_PER_ELEMENT); } };
+    const pack = { meta, buffer, section(name, Type = Uint8Array) { const [at, n] = meta.sections[name]; return new Type(buffer, 12 + size + at, n / Type.BYTES_PER_ELEMENT); } };
+    if (meta.sections.collider) pack.repaired = levelPeaks(pack); return pack;
+}
+
+// The survey left a few points standing metres above everything around them: stone needles beside the road that are solid
+// too. They are lowered to the ground around them here, before the physics and the picture read it, so both agree.
+// The hill over a tunnel really is that steep and stays.
+const PEAK = 1.2, MOST = 7;
+function levelPeaks(pack) {
+    const bytes = pack.section('collider'), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), route = pack.meta.tunnels?.length ? pack.section('route', Float32Array) : null; let at = 13, repaired = 0;
+    const bored = (x, z) => pack.meta.tunnels.some(([a, b]) => { for (let i = Math.max(0, a - 3); i <= b + 3; i++) if (Math.hypot(route[i * 3] - x, route[i * 3 + 2] - z) < 60) return true; return false; });
+    for (let m = view.getInt32(9, true); m > 0; m--) {
+        const layer = view.getInt32(at, true), n = view.getInt32(at + 9, true), k = view.getInt32(at + 13, true), V = at + 22, I = V + n * 24; at = I + k * 4; if (layer !== 2) continue;
+        const v = new Float32Array(bytes.slice(V, I).buffer), index = new Int32Array(bytes.slice(I, at).buffer), low = new Float32Array(n).fill(1e9), high = new Set(), y = i => v[i * 6 + 1];
+        for (let t = 0; t < k; t += 3) { const least = Math.min(y(index[t]), y(index[t + 1]), y(index[t + 2])); for (let a = 0; a < 3; a++) low[index[t + a]] = Math.min(low[index[t + a]], least); }
+        // Neighbours, both ways round, of the points on steep ground only. At the edge of a piece the two ways differ.
+        const ahead = new Map(), behind = new Map(); for (let i = 0; i < n; i++) if (y(i) - low[i] > PEAK) { ahead.set(i, []); behind.set(i, []); }
+        for (let t = 0; t < k; t += 3) for (let a = 0; a < 3; a++) { const i = index[t + a]; if (ahead.has(i)) { ahead.get(i).push(index[t + (a + 1) % 3]); behind.get(i).push(index[t + (a + 2) % 3]); } }
+        for (const start of ahead.keys()) {
+            if (high.has(start)) continue; const group = [start], foot = []; let whole = true;
+            for (let g = 0; g < group.length && whole; g++) { const next = ahead.get(group[g]); if (!next || group.length > MOST || behind.get(group[g]).some(i => !next.includes(i))) { whole = false; break; } for (const i of next) if (!group.includes(i)) (y(i) > y(start) - PEAK ? group : foot).push(i); }
+            if (!whole || group.length > MOST || route && bored(-v[start * 6], v[start * 6 + 2])) continue;
+            if (Math.min(...group.map(y)) - Math.max(...foot.map(y)) < PEAK) continue; // a natural knoll slopes away, a needle does not
+            const ground = foot.reduce((sum, i) => sum + y(i), 0) / foot.length; for (const i of group) { v[i * 6 + 1] = ground; high.add(i); }
+        }
+        if (!high.size) continue; repaired += high.size;
+        // The slopes around a lowered point face elsewhere now.
+        const turned = new Set(high); for (let t = 0; t < k; t += 3) if (high.has(index[t]) || high.has(index[t + 1]) || high.has(index[t + 2])) for (let a = 0; a < 3; a++) turned.add(index[t + a]);
+        const normal = new Map([...turned].map(i => [i, [0, 0, 0]]));
+        for (let t = 0; t < k; t += 3) { const c = [index[t] * 6, index[t + 1] * 6, index[t + 2] * 6]; if (!c.some(i => turned.has(i / 6))) continue;
+            const [a, b, d] = c, ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[d] - v[a], wy = v[d + 1] - v[a + 1], wz = v[d + 2] - v[a + 2]; let x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx; if (y < 0) { x = -x; y = -y; z = -z; }
+            for (const i of c) { const s = normal.get(i / 6); if (s) { s[0] += x; s[1] += y; s[2] += z; } } }
+        for (const [i, [x, y, z]] of normal) { const l = Math.hypot(x, y, z) || 1; v[i * 6 + 3] = x / l; v[i * 6 + 4] = y / l; v[i * 6 + 5] = z / l; }
+        bytes.set(new Uint8Array(v.buffer), V);
+    }
+    return repaired;
 }
 
 export class Physics {
