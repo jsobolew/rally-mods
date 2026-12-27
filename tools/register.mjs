@@ -55,7 +55,7 @@ async function look(pr, now, blocked) {
     }
     if (bad.length) return { answer: 'fix', body: listed('Not yet.', bad, '\nFix it, here or in the mod itself. It is checked again by itself.\n') };
     if (wait.length) return { answer: 'wait', body: listed('This one needs a person to look at it.', wait) };
-    return { answer: 'merge', body: listed('Done, it is on the register.', good, '\nThe game shows it within a few minutes.\n') };
+    return { answer: 'merge', body: listed('Done, it passes and is merged.', good, '\nThe game shows it within a few minutes.\n') };
 }
 async function pulls() {
     const now = await registered(), blocked = await json('blocked.json'), since = Date.now() - 30 * 864e5; let merged = 0;
