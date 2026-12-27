@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve as full } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { checkManifest, checkMod, filesOf, LICENCES, LIMITS, RIGHTS, SKIES, TYPES } from './lib/format.js';
-import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve } from './lib/source.js';
+import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve, sameHome } from './lib/source.js';
 import { addUrl, lineOf, refreshRegister, REPO } from './lib/register.js';
 import { manifestOf, scaffold, slug } from './lib/scaffold.js';
 import { examine } from './lib/submit.js';
@@ -82,13 +82,18 @@ async function send(where = '.') {
     const known = await refreshRegister().catch(() => null), r = await examine(address, known); console.log(`${r.address} at ${r.source.commit.slice(0, 10)}`); if (!describe(r.manifest, r.report)) return;
     if (top && (git(top, 'rev-parse', 'HEAD') !== r.source.commit || git(top, 'status', '--porcelain', '--', '.'))) console.log('  ! This folder differs from what is published. Commit and push first if the newer version is the one to register.');
     if (!known) console.log('  ! The register could not be read, so names already taken were not checked.');
-    if (r.listed) { console.log(`\n${r.note}`); return; } const line = lineOf(r.manifest.id, r.address), link = `Open this and press "Commit changes" or "Propose changes":\n${addUrl(r.manifest.id, r.address)}`; if (o.link) { console.log(`\nIt passes. ${link}`); return; }
-    const gh = (path, method, body) => { const out = execFileSync('gh', ['api', path, '--method', method ?? 'GET', ...(body ? ['--input', '-'] : [])], { encoding: 'utf8', input: body && JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'] }); return out ? JSON.parse(out) : null; }, title = `Add ${r.manifest.id}`, content = Buffer.from(line.text).toString('base64');
+    const gh = (path, method, body) => { const out = execFileSync('gh', ['api', path, '--method', method ?? 'GET', ...(body ? ['--input', '-'] : [])], { encoding: 'utf8', input: body && JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'] }); return out ? JSON.parse(out) : null; }, line = lineOf(r.manifest.id, r.address);
+    // The list the game reads is a few minutes old at times, so the file itself is asked for. undefined: no answer, trust the list.
+    let there; try { there = parseAddress(JSON.parse(Buffer.from(gh(`repos/${REPO}/contents/${line.path}`).content, 'base64')).address); } catch (e) { there = /HTTP 404/.test(e.stderr) ? null : undefined; }
+    if (there && !sameHome(there, r.source)) throw new Error(`The id "${r.manifest.id}" belongs to another mod. Choose another "id" in mod.json.`);
+    if (there === undefined ? r.listed : there) { console.log(`\n${r.note || 'It is on the register. The game shows it within a few minutes.'}`); return; }
+    const link = `Open this and press "Commit changes" or "Propose changes":\n${addUrl(r.manifest.id, r.address)}`; if (o.link) { console.log(`\nIt passes. ${link}`); return; }
+    const title = `Add ${r.manifest.id}`, content = Buffer.from(line.text).toString('base64');
     try {
         const home = gh(`repos/${REPO}`), branch = home.default_branch; if (home.permissions?.push) { gh(`repos/${REPO}/contents/${line.path}`, 'PUT', { message: title, content, branch }); console.log(`\nAdded: https://github.com/${REPO}/blob/${branch}/${line.path}\nThe game shows it within about five minutes.`); return; }
         const me = gh('user').login, fork = gh(`repos/${REPO}/forks`, 'POST', {}).full_name, name = `add-${r.manifest.id}`; for (let i = 0; ; i++) try { gh(`repos/${fork}/merge-upstream`, 'POST', { branch }); break; } catch (e) { if (i > 9) throw e; await new Promise(q => setTimeout(q, 3000)); } // a new fork takes a moment
         const { object } = gh(`repos/${fork}/git/ref/heads/${branch}`); try { gh(`repos/${fork}/git/refs`, 'POST', { ref: `refs/heads/${name}`, sha: object.sha }); } catch { gh(`repos/${fork}/git/refs/heads/${name}`, 'PATCH', { sha: object.sha, force: true }); }
-        gh(`repos/${fork}/contents/${line.path}`, 'PUT', { message: title, content, branch: name }); const pull = gh(`repos/${REPO}/pulls`, 'POST', { title, head: `${me}:${name}`, base: branch, body: r.address }); console.log(`\nSent: ${pull.html_url}\nIt is checked and goes in by itself in a minute or two. If something is wrong, the answer is there.`);
+        gh(`repos/${fork}/contents/${line.path}`, 'PUT', { message: title, content, branch: name }); const pull = gh(`repos/${REPO}/pulls`, 'POST', { title, head: `${me}:${name}`, base: branch, body: r.address }); console.log(`\nSent: ${pull.html_url}\nIt is checked and goes in by itself, usually within a quarter of an hour. If something is wrong, the answer is there.`);
     } catch (e) { throw new Error(`The GitHub CLI could not add it: ${(e.stderr || e.message).trim()}\n${link}`); }
 }
 try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'register') await send(args[0]); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.message); process.exitCode = 1; }
