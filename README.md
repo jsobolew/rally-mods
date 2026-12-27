@@ -51,9 +51,7 @@ By adding a mod you say that it keeps to the [rules](RULES.md).
 ## The list
 
 <!-- mods -->
-| Mod | Kind | By | Licence |
-| --- | --- | --- | --- |
-| [Morav Skarvane](https://github.com/jsobolew/morav-skarvane) 1.0.0 | Car | RallySim | CC-BY-4.0 |
+None yet.
 <!-- /mods -->
 
 ## What goes in mod.json
