@@ -42,9 +42,9 @@ Add it yourself in whichever way you like:
 - with `npx github:jsobolew/rally-mods register <address>`, if you have the GitHub CLI;
 - by hand, with a pull request.
 
-It is checked, and goes in by itself when it passes and the repository is yours or you have commits in it. New ones are picked up every few minutes, and the game shows the mod soon after. If something is wrong, the answer on the pull request says what. A mod that isn't yours waits for a person.
+Registering is moving to a small database, where a mod is listed as soon as you add its address. Until then new mods are added here by hand.
 
-For a new version, raise `version` in your `mod.json` and push. The register takes it in within about an hour. To take your mod off, delete the file.
+For a new version, raise `version` in your `mod.json` and push. To take your mod off, delete the file.
 
 By adding a mod you say that it keeps to the [rules](RULES.md).
 
@@ -95,6 +95,6 @@ By adding a mod you say that it keeps to the [rules](RULES.md).
 
 ## Looking after the register
 
-- **New mods** go in by themselves. Pull requests that stay open need a person: [`skills/rally-review`](skills/rally-review) helps an agent do the looking.
+- **New mods** wait as pull requests for now: [`skills/rally-review`](skills/rally-review) helps an agent do the looking. After a merge, run `node tools/register.mjs index` and push.
 - **Taking one off:** delete `mods/<id>.json` and add `{ "id": "<id>", "reason": "…" }` to `blocked.json`. Use `"address"` instead of `"id"` to block a whole repository.
 - `skills/rally-mod/scripts/lib`, `scripts/physics` and `templates/livery/livery.jpg` come from the game. Change them there and export again.
