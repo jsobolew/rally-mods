@@ -1,6 +1,6 @@
 # Rules
 
-A mod stays on the register while all of this is true.
+A mod stays in the game while all of this is true.
 
 1. **You may share it.** You made it, its makers gave you permission, or its parts are under licences that allow it. `mod.json` says where everything came from.
 2. **Nothing comes from another game.** That includes models, tracks, textures and liveries taken from other people's mods, unless the person who made them agreed.
@@ -10,8 +10,8 @@ A mod stays on the register while all of this is true.
 
 ## When a mod breaks them
 
-Use [Report a mod](../../issues/new?template=report.yml). When a report about somebody's own work looks right, the mod comes off first and is talked about afterwards. The author is told why in the same issue and can answer there. People who keep breaking the rules lose their place on the register.
+Use [Report a mod](../../issues/new?template=report.yml). When a report about somebody's own work looks right, the mod comes off first and is talked about afterwards. The author is told why in the same issue and can answer there. Its files are deleted from the server.
 
-Taking a mod off means the game stops listing it and stops using copies already downloaded, the next time it reads the register. The author's own repository is not ours to change.
+Taking a mod off means the game stops listing it and stops using copies already downloaded, the next time it reads the list.
 
-The register holds links and descriptions. The files belong to their authors, stay in their repositories and carry their licences.
+We store the files so that the game can hand them out. They still belong to their authors and carry their licences.

@@ -1,11 +1,13 @@
 ---
 name: rally-mod
-description: Make, check, publish and register a mod for the RallySim browser game - a stage from a GPX/KML/GeoJSON route, a car from a .glb model, a livery, or sponsor boards. Use when someone wants to add a car, road, location, livery or advertiser to RallySim, fix a mod that fails its check, update one, or register a repository as a RallySim mod.
+description: Make, check and publish a mod for the RallySim browser game - a stage from a GPX/KML/GeoJSON route, a car from a .glb model, a livery, or sponsor boards. Use when someone wants to add a car, road, location, livery or advertiser to RallySim, fix a mod that fails its check, or update or take off one they published.
 ---
 
 # RallySim mods
 
-A mod is a public Git repository with `mod.json` at its top and the files it names. It is only data. The register is a public list that links to the repository at one exact commit.
+A mod is a folder with `mod.json` and the files it names. It is only data: the game never runs anything from it. Publishing sends the folder to RallySim's own server, and the mod is in the game for everybody at once. It needs no account, no Git repository and nobody's approval.
+
+The whole job is: settle whose it is, make it, check it, let the person drive it, ask, publish.
 
 Every command below is `node <this skill's folder>/scripts/rally-mod.mjs …`, written `rally-mod`. It needs Node 20 or newer and nothing to install. `rally-mod --help` lists the options.
 
@@ -73,29 +75,38 @@ The check cannot see whether it looks right. Ask the person to open the game's *
 
 ## 4. Publish
 
-Ask before you publish, and say which account and repository name you will use: it makes the files and that account public. Then, in the mod's folder:
+Ask first. Publishing makes the mod public, with the author name in `mod.json`, and anybody can download its files. Say that by publishing they confirm that:
+
+- they may share everything in it;
+- nothing in it comes from another game;
+- it carries no real company's marks without permission.
+
+The rules: https://github.com/jsobolew/rally-mods/blob/main/RULES.md. When they agree:
 
 ```sh
-git init -b main && git add -A && git commit -m "Forest Loop 1.0.0"
-gh repo create forest-loop --public --source . --push
+rally-mod publish <folder>
 ```
 
-GitLab and Codeberg work too. Do not use Git LFS: the game cannot read it. No file may be over 95 MB.
+It checks the mod, uploads it, has the server check it again and lists it. It worked only if it ends with "Published:". Then tell the person:
 
-From here anyone can play it by pasting the address on the Mods page. Registering is a separate choice.
+- the mod is on the game's **Mods** page now, for everybody;
+- its **key** is in `~/.rally-mods/keys.json`. Only that key can update the mod or take it off. There is no other proof that the mod is theirs and nobody can send it again, so they should keep a copy. Do not print the key, commit it or put it in the mod.
 
-## 5. Register
+If it is refused:
 
-```sh
-rally-mod register <folder or address>
-```
+| It says | Do this |
+| --- | --- |
+| The id is taken | Theirs, from another computer or from the game: ask for the key and add `--key <key>`. Otherwise choose another `id`. |
+| Raise "version" | Raise `version` in `mod.json`. A version is published once. |
+| The most is 60 MB | Make textures smaller, or the stage shorter. |
+| 10 uploads in a day | Stop and go on tomorrow. Check and drive locally instead of publishing to try things. |
+| Taken off | Somebody complained about this mod. Do not publish it again under another id. |
+| The register is full, or cannot be reached | Keep the folder and try later. Until then others can play it from the folder, or from a public Git repository whose address they paste on the Mods page. |
 
-It checks the published version and adds one small file with the repository's address to the register, `mods/<id>.json` in https://github.com/jsobolew/rally-mods. That is all a registration is. It uses the person's GitHub CLI and is public under their name, so ask first. Without `gh`, `--link` prints a link that opens GitHub with the file already written.
+## Update one, or take it off
 
-Registering says that they may share what is in the mod, that nothing in it comes from another game, and that it carries no real company's marks without permission. Tell them so when you ask. The rules: https://github.com/jsobolew/rally-mods/blob/main/RULES.md
+Change the files, raise `version`, check, and run `rally-mod publish <folder>` again. Never change `id`: that would be a second mod.
 
-Somebody at the register looks at the pull request and adds the mod to the list. Until then anybody can add it on the game's Mods page by its address. Do not say the mod is listed until it is.
+`rally-mod remove <id>` takes it off and deletes its files from the server. Copies people already have keep working. Ask before you run it.
 
-## A new version
-
-Change the files, raise `version` in `mod.json`, check and push. The register takes it in within about an hour, if it passes; until then, and if it does not, players keep the last good version. Never change `id` after registering. To take a mod off, delete its file from the register the same way.
+`rally-mod list` shows what is in the game, and which of those have their key on this computer.

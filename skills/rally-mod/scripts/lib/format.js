@@ -8,7 +8,7 @@ export const SKIES = { baranowo: 'Fields, summer afternoon', ouninpohja: 'Forest
 export const RIGHTS = { own: 'I made everything in it', permission: 'The makers gave me permission', licensed: 'Its parts are under free licences' };
 export const LICENCES = ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-NC-4.0', 'CC-BY-NC-SA-4.0', 'ODbL-1.0', 'MIT'];
 const MB = 1 << 20;
-export const LIMITS = { file: 95 * MB, mod: 400 * MB, model: 60 * MB, image: 25 * MB, preview: 2 * MB, json: 256 << 10, texture: 4096, triangles: [250e3, 800e3], stage: 900 * MB };
+export const LIMITS = { file: 95 * MB, mod: 400 * MB, shared: 60 * MB, model: 60 * MB, image: 25 * MB, preview: 2 * MB, json: 256 << 10, texture: 4096, triangles: [250e3, 800e3], stage: 900 * MB };
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} .,'’()+/–-]{1,39}$/u, ID = /^[a-z0-9][a-z0-9-]{2,39}$/, PATH = /^(?!.*(?:^|\/)\.)[\w][\w ./-]{0,119}$/;
 const text = (v, most) => typeof v === 'string' && v.trim().length > 0 && v.length <= most && !/[<>\u0000-\u001f]/.test(v);
 const array = v => v === undefined ? [] : Array.isArray(v) ? v : [v];

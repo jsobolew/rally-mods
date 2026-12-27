@@ -1,6 +1,6 @@
 # RallySim mods
 
-Cars, stages, liveries and sponsor boards made by the people who play RallySim. This repository is only the list: every mod lives in its author's own repository.
+Cars, stages, liveries and sponsor boards made by the people who play RallySim. This repository is the guide and the tools. The mods themselves are stored by the game.
 
 ## Play one
 
@@ -8,13 +8,17 @@ In the game press Esc and choose **Mods**.
 
 ## Make one
 
-Let an AI agent do it. [`skills/rally-mod`](skills/rally-mod) is a skill for Claude Code, Codex and other agents that read skills. Copy the folder to where yours keeps them, for Claude Code:
+Let an AI agent do it. Tell yours:
+
+> Get the RallySim mod skill from https://github.com/jsobolew/rally-mods (skills/rally-mod), read its SKILL.md and follow it. Make me a stage from this GPX file.
+
+[`skills/rally-mod`](skills/rally-mod) is a skill for Claude Code, Codex and other agents that read skills. Copy the folder to where yours keeps them, for Claude Code:
 
 ```sh
 git clone --depth 1 https://github.com/jsobolew/rally-mods && mkdir -p ~/.claude/skills && cp -R rally-mods/skills/rally-mod ~/.claude/skills/
 ```
 
-Then say what you want, for example "make a RallySim stage from this GPX file" or "turn this Blender model into a RallySim car and register it".
+Then say what you want, for example "make a RallySim stage from this GPX file" or "turn this Blender model into a RallySim car and publish it".
 
 By hand, the same commands work on their own with Node 20:
 
@@ -22,39 +26,25 @@ By hand, the same commands work on their own with Node 20:
 npx github:jsobolew/rally-mods stage route.gpx "Forest Loop"
 npx github:jsobolew/rally-mods new car "Morav Kestrel"
 npx github:jsobolew/rally-mods check morav-kestrel
+npx github:jsobolew/rally-mods publish morav-kestrel
 ```
 
 `new` starts from a [template](skills/rally-mod/templates) that already works, so there is always something to drive while you change it. The [Morav Skarvane](https://github.com/jsobolew/morav-skarvane) is a finished one.
 
-## Add yours
+## Put yours in the game
 
-This register is a folder of small files, one for each mod. Yours is `mods/<id>.json`, with the `id` from your `mod.json` and the address of your public repository on GitHub, GitLab or Codeberg:
+- With the command: `npx github:jsobolew/rally-mods publish <folder>`.
+- Or in the game: **Mods**, **Share**, choose the folder, **Publish**.
 
-```json
-{
-  "address": "https://github.com/you/your-mod"
-}
-```
+It is checked and on everybody's Mods page at once. You need no account and no repository, and nobody has to approve it. By publishing you say that it keeps to the [rules](RULES.md).
 
-Add it yourself in whichever way you like:
+The first time you get a key, kept in `~/.rally-mods/keys.json`, or in the browser if you published from the game. Only that key can change the mod or take it off, so keep a copy.
 
-- on the game's Mods page, under **Register**, which checks your mod and opens GitHub with the file written;
-- with `npx github:jsobolew/rally-mods register <address>`, if you have the GitHub CLI;
-- by hand, with a pull request.
+- **A new version:** raise `version` in `mod.json` and publish again.
+- **Take it off:** `npx github:jsobolew/rally-mods remove <id>`, or **Take off** under **Share** in the game.
+- **Limits:** 60 MB a mod, 10 uploads a day.
 
-Registering is moving to a small database, where a mod is listed as soon as you add its address. Until then new mods are added here by hand.
-
-For a new version, raise `version` in your `mod.json` and push. To take your mod off, delete the file.
-
-By adding a mod you say that it keeps to the [rules](RULES.md).
-
-## The list
-
-<!-- mods -->
-| Mod | Kind | By | Licence |
-| --- | --- | --- | --- |
-| [Morav Skarvane](https://github.com/jsobolew/morav-skarvane) 1.0.0 | Car | RallySim | CC-BY-4.0 |
-<!-- /mods -->
+To try a mod before that, choose **Open a folder** on the Mods page. It also plays mods from any public GitHub, GitLab or Codeberg repository whose address you paste.
 
 ## What goes in mod.json
 
@@ -93,8 +83,6 @@ By adding a mod you say that it keeps to the [rules](RULES.md).
 - An empty called `driver_eye` gives an inside camera. An object called `steering_wheel` turns; its local Y axis is the column.
 - Under 250,000 triangles, all four wheels counted, runs well everywhere; 800,000 is the most. Textures up to 4096 pixels.
 
-## Looking after the register
+## Looking after the mods
 
-- **New mods** wait as pull requests for now: [`skills/rally-review`](skills/rally-review) helps an agent do the looking. After a merge, run `node tools/register.mjs index` and push.
-- **Taking one off:** delete `mods/<id>.json` and add `{ "id": "<id>", "reason": "…" }` to `blocked.json`. Use `"address"` instead of `"id"` to block a whole repository.
-- `skills/rally-mod/scripts/lib`, `scripts/physics` and `templates/livery/livery.jpg` come from the game. Change them there and export again.
+[`skills/rally-review`](skills/rally-review) helps an agent look into a report. `skills/rally-mod/scripts/lib`, `scripts/physics`, `templates/car/car.glb` and `templates/livery/livery.jpg` come from the game: change them there and export again.

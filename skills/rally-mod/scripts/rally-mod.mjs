@@ -1,22 +1,26 @@
 #!/usr/bin/env node
-// Makes, checks and registers RallySim mods. Needs Node 20 and nothing else. The lib and physics folders beside this file come from the game.
-import { execFileSync } from 'node:child_process';
+// Makes, checks and publishes RallySim mods. Needs Node 20 and nothing else. The lib and physics folders beside this file come from the game.
 import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve as full } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { checkManifest, checkMod, filesOf, LICENCES, LIMITS, RIGHTS, SKIES, TYPES } from './lib/format.js';
-import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve, sameHome } from './lib/source.js';
-import { addUrl, lineOf, refreshRegister, REPO } from './lib/register.js';
+import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve } from './lib/source.js';
+import { refreshRegister } from './lib/register.js';
 import { manifestOf, scaffold, slug } from './lib/scaffold.js';
-import { examine } from './lib/submit.js';
+import { share, unshare } from './lib/share.js';
 
 const HELP = `rally-mod new <car|livery|sponsors> "Name"      starts a mod from a working template
 rally-mod stage <route file> "Name"             makes a stage from a GPX, KML or GeoJSON route
 rally-mod stage --invent <number> "Name"        makes a stage on an invented road; another number, another road
 rally-mod check [folder or address]             says what is wrong, if anything
-rally-mod register [folder or address]          checks the published repository and adds it to the register with the GitHub CLI (gh)
-rally-mod register [folder or address] --link   only prints the link that adds it
+rally-mod publish [folder]                      checks it and puts it in the game for everybody; again with a higher version to update it
+rally-mod remove <id>                           takes your own mod off and deletes its files
+rally-mod list                                  the mods in the game now
+
+For publish and remove:
+  --key <key>               the mod's key, when it was published from another computer or from the game
 
 For new and stage:
   --out <folder>            where to put it (default: the name)
@@ -29,19 +33,19 @@ For stage:
   --surface gravel|tarmac   --width <metres, 3 to 9>   --woods <percent, 0 to 100>
   --sky ${Object.keys(SKIES).join('|')}
   --plain                   do not fetch the real hills, houses, woods and lakes`;
-const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, link: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
+const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
 const say = (mark, list) => list.forEach(t => console.log(`  ${mark} ${t}`)), folder = async path => { try { return (await stat(path)).isDirectory(); } catch { return false; } }, here = path => relative(process.cwd(), path) || '.';
 const manifestIn = async top => { const b = await readFile(join(top, 'mod.json'), 'utf8').catch(() => null); if (b === null) return null; try { return JSON.parse(b.replace(/^\ufeff/, '')); } catch (e) { throw new Error(`mod.json is not valid JSON: ${e.message}`); } };
 const describe = (m, r) => { console.log(`${m.name ?? 'This mod'}, ${TYPES[m.type]?.toLowerCase() ?? 'unknown kind'}, ${filesOf(m).length} files, ${(r.bytes / 1048576).toFixed(1)} MB`); if (Object.keys(r.facts).length) console.log(`  ${Object.entries(r.facts).map(([k, v]) => `${k} ${v}`).join(', ')}`); say('✗', r.errors); say('!', r.warnings); if (r.errors.length) { console.log(`\n${r.errors.length} to fix.`); process.exitCode = 1; } return !r.errors.length; };
 
-async function check(where = '.') {
-    let m, read;
+async function opened(where) {
     if (await folder(where)) {
-        const top = full(where); m = await manifestIn(top); if (!m) throw new Error(`There is no mod.json in ${top}.`);
-        read = async f => { const p = full(top, f); if (relative(top, p).startsWith('..')) return null; const s = await stat(p).catch(() => null); if (!s?.isFile()) return null; if (s.size > 2 * LIMITS.file) throw new Error('is far too big.'); return new Uint8Array(await readFile(p)); };
-    } else { const s = await resolve(parseAddress(where)); console.log(`${addressOf(s)} at ${s.commit.slice(0, 10) || 'its web address'}`); m = await readManifest(s); read = f => fetchFile(s, f, LIMITS.file); }
-    if (describe(m, await checkMod(m, read))) console.log('\nReady to share.');
+        const top = full(where), m = await manifestIn(top); if (!m) throw new Error(`There is no mod.json in ${top}.`);
+        return { m, read: async f => { const p = full(top, f); if (relative(top, p).startsWith('..')) return null; const s = await stat(p).catch(() => null); if (!s?.isFile()) return null; if (s.size > 2 * LIMITS.file) throw new Error('is far too big.'); return new Uint8Array(await readFile(p)); } };
+    }
+    const s = await resolve(parseAddress(where)); console.log(`${addressOf(s)} at ${s.commit.slice(0, 10) || 'its web address'}`); return { m: await readManifest(s), read: f => fetchFile(s, f, LIMITS.file) };
 }
+async function check(where = '.') { const { m, read } = await opened(where), r = await checkMod(m, read); if (r.bytes > LIMITS.shared) r.errors.push(`The mod is ${Math.ceil(r.bytes / 1048576)} MB. The most is ${LIMITS.shared / 1048576} MB.`); if (describe(m, r)) console.log('\nReady to share.'); }
 const about = was => ({ author: o.author ?? was?.author ?? 'Your name', description: o.description ?? was?.description, licence: o.licence ?? was?.licence ?? 'CC-BY-4.0', rights: o.rights ?? was?.rights ?? 'own', version: o.version ?? was?.version });
 // Writes the texts around a mod. What somebody has changed by hand stays as it is.
 async function write(top, m, fresh) { for (const [path, body] of Object.entries(scaffold(m))) { const to = join(top, path); if (!fresh && path !== 'mod.json' && await stat(to).catch(() => null)) continue; await mkdir(dirname(to), { recursive: true }); await writeFile(to, body); } }
@@ -76,24 +80,14 @@ async function stage(...given) {
     console.log(`\n${top}\n${made.facts.km} km of ${surface}, ${made.facts.climb} m from lowest to highest, ${made.facts.trees} trees, ${made.facts.buildings} houses. The test drive went ${Math.round(drive.metres)} m, ${drive.off} m off the middle at most.`); say('!', [...made.warnings, ...soft]); console.log(''); await check(top);
 }
 
-const git = (top, ...a) => { try { return execFileSync('git', ['-C', top, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
-async function send(where = '.') {
-    let address = where, top = null; if (await folder(where)) { top = full(where); if (!git(top, 'ls-files', 'mod.json')) throw new Error('That folder is not committed to a repository yet. Publish it first, or give the address of the repository.'); address = git(top, 'remote', 'get-url', 'origin').replace(/^ssh:\/\/git@/, 'https://'); if (!address) throw new Error('That folder has no public repository yet. Publish it first, or give the address of the repository.'); const inside = git(top, 'rev-parse', '--show-prefix').replace(/\/$/, ''); if (inside) address += `#${inside}`; }
-    const known = await refreshRegister().catch(() => null), r = await examine(address, known); console.log(`${r.address} at ${r.source.commit.slice(0, 10)}`); if (!describe(r.manifest, r.report)) return;
-    if (top && (git(top, 'rev-parse', 'HEAD') !== r.source.commit || git(top, 'status', '--porcelain', '--', '.'))) console.log('  ! This folder differs from what is published. Commit and push first if the newer version is the one to register.');
-    if (!known) console.log('  ! The register could not be read, so names already taken were not checked.');
-    const gh = (path, method, body) => { const out = execFileSync('gh', ['api', path, '--method', method ?? 'GET', ...(body ? ['--input', '-'] : [])], { encoding: 'utf8', input: body && JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'] }); return out ? JSON.parse(out) : null; }, line = lineOf(r.manifest.id, r.address);
-    // The list the game reads is a few minutes old at times, so the file itself is asked for. undefined: no answer, trust the list.
-    let there; try { there = parseAddress(JSON.parse(Buffer.from(gh(`repos/${REPO}/contents/${line.path}`).content, 'base64')).address); } catch (e) { there = /HTTP 404/.test(e.stderr) ? null : undefined; }
-    if (there && !sameHome(there, r.source)) throw new Error(`The id "${r.manifest.id}" belongs to another mod. Choose another "id" in mod.json.`);
-    if (there === undefined ? r.listed : there) { console.log(`\n${r.note || 'It is on the register. The game shows it once the list is written again.'}`); return; }
-    const link = `Open this and press "Commit changes" or "Propose changes":\n${addUrl(r.manifest.id, r.address)}`; if (o.link) { console.log(`\nIt passes. ${link}`); return; }
-    const title = `Add ${r.manifest.id}`, content = Buffer.from(line.text).toString('base64');
-    try {
-        const home = gh(`repos/${REPO}`), branch = home.default_branch; if (home.permissions?.push) { gh(`repos/${REPO}/contents/${line.path}`, 'PUT', { message: title, content, branch }); console.log(`\nAdded: https://github.com/${REPO}/blob/${branch}/${line.path}\nThe game shows it once the list is written again: node tools/register.mjs index, in the register.`); return; }
-        const me = gh('user').login, fork = gh(`repos/${REPO}/forks`, 'POST', {}).full_name, name = `add-${r.manifest.id}`; for (let i = 0; ; i++) try { gh(`repos/${fork}/merge-upstream`, 'POST', { branch }); break; } catch (e) { if (i > 9) throw e; await new Promise(q => setTimeout(q, 3000)); } // a new fork takes a moment
-        const { object } = gh(`repos/${fork}/git/ref/heads/${branch}`); try { gh(`repos/${fork}/git/refs`, 'POST', { ref: `refs/heads/${name}`, sha: object.sha }); } catch { gh(`repos/${fork}/git/refs/heads/${name}`, 'PATCH', { sha: object.sha, force: true }); }
-        gh(`repos/${fork}/contents/${line.path}`, 'PUT', { message: title, content, branch: name }); const pull = gh(`repos/${REPO}/pulls`, 'POST', { title, head: `${me}:${name}`, base: branch, body: r.address }); console.log(`\nSent: ${pull.html_url}\nSomebody at the register looks at it and adds the mod to the list.`);
-    } catch (e) { throw new Error(`The GitHub CLI could not add it: ${(e.stderr || e.message).trim()}\n${link}`); }
+// The key of every mod published from this computer: only it can change a mod or take it off.
+const KEYS = join(homedir(), '.rally-mods', 'keys.json'), keys = async () => { const t = await readFile(KEYS, 'utf8').catch(() => null); if (t === null) return {}; try { return JSON.parse(t); } catch { throw new Error(`${KEYS} is damaged. It holds the keys of your published mods, so repair it rather than delete it.`); } };
+const keep = async (id, key) => { const all = await keys(); if (all[id] === key) return; await mkdir(dirname(KEYS), { recursive: true, mode: 0o700 }); await writeFile(KEYS, `${JSON.stringify({ ...all, [id]: key }, null, 2)}\n`, { mode: 0o600 }); };
+async function publish(where = '.') {
+    const { m, read } = await opened(where), known = await keys(); if (!describe(m, await checkMod(m, read))) return; let last = '';
+    const { entry } = await share({ manifest: m, read, key: o.key ?? known[m.id], keep, progress: t => { if (t !== last) console.log(last = t); } });
+    console.log(`\nPublished: ${entry.name} ${entry.version}, id ${entry.id}. It is on the Mods page of the game now.\nIts key is in ${KEYS}. Keep that file: nobody can change this mod or take it off without it.`);
 }
-try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'register') await send(args[0]); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.message); process.exitCode = 1; }
+async function remove(id) { if (!id) throw new Error('Say which: rally-mod remove <id>'); const key = o.key ?? (await keys())[id]; if (!key) throw new Error(`There is no key for "${id}" in ${KEYS}. Only whoever published it can take it off.`); await unshare(id, key); console.log(`${id} is off the list and its files are deleted. The id stays yours.`); }
+async function showList() { const { mods } = await refreshRegister(), mine = await keys(); for (const m of mods) console.log(`${m.id}  ${m.version}  ${TYPES[m.type]}  ${m.name}, by ${m.author}${mine[m.id] ? '  (yours)' : ''}`); if (!mods.length) console.log('There are no mods yet.'); }
+try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'publish') await publish(args[0]); else if (command === 'remove') await remove(args[0]); else if (command === 'list') await showList(); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.report?.errors?.length > 1 ? e.report.errors.join('\n') : e.message); process.exitCode = 1; }

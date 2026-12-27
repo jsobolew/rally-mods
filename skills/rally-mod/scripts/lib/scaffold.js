@@ -1,6 +1,6 @@
 // The folder a new mod is published as: written by `rally-mod new` and `rally-mod stage`.
 import { FORMAT, RIGHTS } from './format.js';
-import { REPO } from './register.js';
+import { HOME } from './register.js';
 export const slug = name => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ł/gi, 'l').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '').padEnd(3, '-mod');
 export const manifestOf = ({ name, author, licence, rights, sources, description, type, version = '1.0.0', id = slug(name), preview, ...rest }) => ({ format: FORMAT, id, type, name, version, author, ...(description && { description }), licence, rights, sources, ...(preview && { preview }), [type]: rest[type] });
 const NOTES = {
@@ -13,7 +13,7 @@ const NOTES = {
 export function scaffold(m) {
     return {
         'mod.json': `${JSON.stringify(m, null, 2)}\n`,
-        'README.md': `# ${m.name}\n\n${m.description ?? `A ${m.type} mod for RallySim.`}\n\nBy ${m.author}. A mod for [RallySim](https://github.com/${REPO}).\n\n## Play it\n\nIn the game press Esc, choose **Mods**, and paste the address of this repository.\n\n## What is in it\n\n${NOTES[m.type]}\n\n## Licence and sources\n\nLicence: ${m.licence}. ${RIGHTS[m.rights]}.\n\n${m.sources.map(s => `- ${s}`).join('\n')}\n\n## Change it\n\nEdit the files, raise \`version\` in \`mod.json\`, check it with \`npx github:${REPO} check .\` (needs Node 20), and push. If the mod is on the register, the new version is taken in within about an hour.\n`,
+        'README.md': `# ${m.name}\n\n${m.description ?? `A ${m.type} mod for RallySim.`}\n\nBy ${m.author}. A mod for [RallySim](https://github.com/${HOME}).\n\n## Play it\n\nIn the game press Esc and choose **Mods**. Once it is published it is on the list there. Before that, choose **Open a folder** and pick this one.\n\n## What is in it\n\n${NOTES[m.type]}\n\n## Licence and sources\n\nLicence: ${m.licence}. ${RIGHTS[m.rights]}.\n\n${m.sources.map(s => `- ${s}`).join('\n')}\n\n## Change it\n\nEdit the files, raise \`version\` in \`mod.json\`, and publish again with \`npx github:${HOME} publish .\` (needs Node 20). It checks the mod first.\n`,
         'LICENSE': `${m.name}\nCopyright ${new Date().getFullYear()} ${m.author}\n\nLicensed under ${m.licence}. The full text is at https://spdx.org/licenses/${encodeURIComponent(m.licence)}.html\nParts made by others are listed under "sources" in mod.json and keep their own licences.\n`,
     };
 }
