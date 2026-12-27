@@ -36,7 +36,9 @@ It is checked again automatically and the answer appears under your form. Then a
 ## The list
 
 <!-- mods -->
-None yet.
+| Mod | Kind | By | Licence |
+| --- | --- | --- | --- |
+| [Morav Skarvane](https://github.com/jsobolew/morav-skarvane) 1.0.0 | Car | RallySim | CC-BY-4.0 |
 <!-- /mods -->
 
 ## What goes in mod.json
