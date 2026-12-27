@@ -5,6 +5,7 @@ export const TYPES = { car: 'Car', livery: 'Livery', sponsors: 'Sponsors', stage
 export const BASES = { fabia: 0, yaris: 1, focus: 2 };
 export const LIVERY_FOR = { skarvane: 0, yaris: 1 }; // the game's own cars with one livery sheet
 export const SKIES = { baranowo: 'Fields, summer afternoon', ouninpohja: 'Forest, clear', col_de_turini_full: 'Mountains, morning' };
+export const LOOKS = { mediterranean: 'Umbrella pines, olives, scrub, rocks and dry grass' }; // what grows beside the road; without one, the fields and woods of the north
 export const RIGHTS = { own: 'I made everything in it', permission: 'The makers gave me permission', licensed: 'Its parts are under free licences' };
 export const LICENCES = ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-NC-4.0', 'CC-BY-NC-SA-4.0', 'ODbL-1.0', 'MIT'];
 const MB = 1 << 20;
@@ -42,7 +43,7 @@ export function checkManifest(m) {
     if (m.type === 'car') { path(s.model, '"car.model"', /\.glb$/i); need(Object.hasOwn(BASES, s.base ?? ''), `"car.base" must be ${Object.keys(BASES).join(', ')}: whose engine, gears and sound it uses.`); if (s.setup !== undefined) path(s.setup, '"car.setup"', /\.json$/i); }
     if (m.type === 'livery') { path(s.image, '"livery.image"', picture); need(Object.hasOwn(LIVERY_FOR, s.for ?? '') || ID.test(s.for ?? ''), `"livery.for" must be ${Object.keys(LIVERY_FOR).join(', ')} or the id of a car mod.`); }
     if (m.type === 'sponsors') { need(Array.isArray(s.boards) && s.boards.length >= 1 && s.boards.length <= 2, '"sponsors.boards" must list one or two pictures.'); array(s.boards).forEach((b, i) => path(b, `Board ${i + 1}`, picture)); need(s.event === undefined || typeof s.event === 'string' && NAME.test(s.event) && s.event.length <= 24, '"sponsors.event" must be at most 24 letters, digits and spaces.'); }
-    if (m.type === 'stage') { need(array(s.pack).length > 0 && array(s.pack).length <= 40, '"stage.pack" must name the stage file, or its parts in order.'); array(s.pack).forEach((b, i) => path(b, `Stage part ${i + 1}`, /\.(gz|pack|part\d+)$/i)); if (s.aerial !== undefined) path(s.aerial, '"stage.aerial"', picture); need(s.sky === undefined || Object.hasOwn(SKIES, s.sky), `"stage.sky" must be ${Object.keys(SKIES).join(', ')}.`); }
+    if (m.type === 'stage') { need(array(s.pack).length > 0 && array(s.pack).length <= 40, '"stage.pack" must name the stage file, or its parts in order.'); array(s.pack).forEach((b, i) => path(b, `Stage part ${i + 1}`, /\.(gz|pack|part\d+)$/i)); if (s.aerial !== undefined) path(s.aerial, '"stage.aerial"', picture); need(s.sky === undefined || Object.hasOwn(SKIES, s.sky), `"stage.sky" must be ${Object.keys(SKIES).join(', ')}.`); need(s.look === undefined || Object.hasOwn(LOOKS, s.look), `"stage.look" must be ${Object.keys(LOOKS).join(', ')}, or left out.`); }
     return { errors, warnings };
 }
 

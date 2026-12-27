@@ -38,6 +38,7 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 - `--invent` makes up a road: any number from 1 to 9999, each a different one, `--km` long (4.5 if you leave it out). Its bends cannot be asked for, so make a few with `--out`, compare their `preview.png` and keep one. For an invented road of a certain shape you may also write the GPX file yourself; add `--plain`, so that no real place's hills and houses end up in it.
 - A real route gets its real hills, houses, woods and lakes. This sends the route's coordinates to AWS Terrain Tiles and OpenStreetMap, so say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody.
 - `--woods` counts only where no real woods were found.
+- `--look mediterranean` is for southern Europe: umbrella pines, olives, scrub, rocks and dry grass instead of northern woods and meadows. Suggest it for a route in Italy, Spain, Greece, Corsica and the like. It can also be added to a finished stage: `"look": "mediterranean"` under `stage` in `mod.json`, then `check` and `publish` with a higher version.
 - It ends with a test drive of the first 20 seconds. Nothing checks the rest but somebody driving it. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route.
 - Run the same command again to change it. What you edited in `mod.json` stays.
 - There are no bridges, tunnels or snow. Where a road crosses itself at another height, one level cuts through the other.

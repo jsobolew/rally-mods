@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve as full } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { checkManifest, checkMod, filesOf, LICENCES, LIMITS, RIGHTS, SKIES, TYPES } from './lib/format.js';
+import { checkManifest, checkMod, filesOf, LICENCES, LIMITS, LOOKS, RIGHTS, SKIES, TYPES } from './lib/format.js';
 import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve } from './lib/source.js';
 import { refreshRegister } from './lib/register.js';
 import { manifestOf, scaffold, slug } from './lib/scaffold.js';
@@ -33,8 +33,9 @@ For stage:
   --km <0.5 to 15>          how long an invented road is (default 4.5)
   --surface gravel|tarmac   --width <metres, 3 to 9>   --woods <percent, 0 to 100>
   --sky ${Object.keys(SKIES).join('|')}
+  --look ${Object.keys(LOOKS).join('|')}      what grows beside the road (default: northern fields and woods)
   --plain                   do not fetch the real hills, houses, woods and lakes`;
-const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
+const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, look: text, plain: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
 const say = (mark, list) => list.forEach(t => console.log(`  ${mark} ${t}`)), folder = async path => { try { return (await stat(path)).isDirectory(); } catch { return false; } }, here = path => relative(process.cwd(), path) || '.';
 const manifestIn = async top => { const b = await readFile(join(top, 'mod.json'), 'utf8').catch(() => null); if (b === null) return null; try { return JSON.parse(b.replace(/^\ufeff/, '')); } catch (e) { throw new Error(`mod.json is not valid JSON: ${e.message}`); } };
 const describe = (m, r) => { console.log(`${m.name ?? 'This mod'}, ${TYPES[m.type]?.toLowerCase() ?? 'unknown kind'}, ${filesOf(m).length} files, ${(r.bytes / 1048576).toFixed(1)} MB`); if (Object.keys(r.facts).length) console.log(`  ${Object.entries(r.facts).map(([k, v]) => `${k} ${v}`).join(', ')}`); say('✗', r.errors); say('!', r.warnings); if (r.errors.length) { console.log(`\n${r.errors.length} to fix.`); process.exitCode = 1; } return !r.errors.length; };
@@ -63,9 +64,9 @@ const number = (key, fallback, low, high) => { if (o[key] === undefined) return 
 async function stage(...given) {
     const invent = o.invent !== undefined, [route, name] = invent ? [null, given[0]] : given; if (!name || !invent && !route) throw new Error('Say which route and what it is called: rally-mod stage route.gpx "Forest Loop"');
     const top = full(o.out ?? slug(name)), old = await manifestIn(top); if (old && old.type !== 'stage') throw new Error(`${basename(top)} holds a ${old.type}, not a stage.`);
-    const seed = number('invent', 1, 1, 9999), surface = oneOf('surface', ['gravel', 'tarmac'], 'gravel'), sky = oneOf('sky', Object.keys(SKIES), old?.stage?.sky ?? (surface === 'tarmac' ? 'col_de_turini_full' : 'baranowo')), width = number('width', 5.5, 3, 9), woods = number('woods', 55, 0, 100);
+    const seed = number('invent', 1, 1, 9999), surface = oneOf('surface', ['gravel', 'tarmac'], 'gravel'), sky = oneOf('sky', Object.keys(SKIES), old?.stage?.sky ?? (surface === 'tarmac' ? 'col_de_turini_full' : 'baranowo')), look = o.look === undefined ? old?.stage?.look : oneOf('look', Object.keys(LOOKS)), width = number('width', 5.5, 3, 9), woods = number('woods', 55, 0, 100);
     const [{ readRoute }, places, { makeStage, tryStage }, { routePicture }, { openPack, Physics }, { default: create }] = await Promise.all(['route', 'places', 'stage_maker', 'png', 'physics'].map(f => import(`./lib/${f}.js`)).concat(import('./physics/rally.js'))), points = invent ? invented(seed, number('km', 4.5, .5, 15)) : readRoute(await readFile(route, 'utf8'), basename(route));
-    const m = manifestOf({ name, id: old?.id, type: 'stage', ...about(old), sources: [], preview: old?.preview ?? 'preview.png', stage: { ...old?.stage, pack: ['stage.pack.gz'], sky } }), real = {}, credits = [], soft = []; m.sources = [...new Set([...o.source ?? old?.sources?.filter(s => !Object.values(places.CREDITS).includes(s)) ?? [invent ? 'Road invented by the rally-mod stage maker' : `Route from ${basename(route)}`]])];
+    const m = manifestOf({ name, id: old?.id, type: 'stage', ...about(old), sources: [], preview: old?.preview ?? 'preview.png', stage: { ...old?.stage, pack: ['stage.pack.gz'], sky, look } }), real = {}, credits = [], soft = []; m.sources = [...new Set([...o.source ?? old?.sources?.filter(s => !Object.values(places.CREDITS).includes(s)) ?? [invent ? 'Road invented by the rally-mod stage maker' : `Route from ${basename(route)}`]])];
     const wrong = checkManifest(m).errors; if (wrong.length) throw new Error(wrong.join('\n'));
     const module = await create({ wasmBinary: await readFile(new URL('./physics/rally.wasm', import.meta.url)) });
     if (!invent && !o.plain) {

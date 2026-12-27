@@ -73,7 +73,7 @@ To try a mod before that, choose **Open a folder** on the Mods page. It also pla
 | `car` | `"car": { "model": "car.glb", "base": "fabia", "setup": "setup.json" }` | `base` is `fabia`, `yaris` or `focus`: whose engine, gears and sound it uses. `setup` may be left out. |
 | `livery` | `"livery": { "for": "skarvane", "image": "livery.jpg" }` | `for` is `skarvane`, `yaris` or the id of a car mod. |
 | `sponsors` | `"sponsors": { "boards": ["a.png", "b.png"], "event": "Harvest Rally" }` | Boards are 1296 × 360 pixels. `event` may be left out. |
-| `stage` | `"stage": { "pack": ["stage.pack.gz"], "sky": "baranowo" }` | Made by `rally-mod stage`. A big stage comes in parts, listed in order. `aerial` can name a picture from above. |
+| `stage` | `"stage": { "pack": ["stage.pack.gz"], "sky": "baranowo" }` | Made by `rally-mod stage`. A big stage comes in parts, listed in order. `aerial` can name a picture from above. `"look": "mediterranean"` grows umbrella pines, olives, scrub, rocks and dry grass instead of northern woods. |
 
 ## A car model
 
