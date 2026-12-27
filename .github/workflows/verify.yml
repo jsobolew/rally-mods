@@ -1,0 +1,31 @@
+# For entries changed by hand. Runs the register's own code from main, never the pull request's.
+name: Verify entries
+on:
+  pull_request:
+    paths: ['mods/**', 'blocked.json']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: main
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: change
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git -C change diff --name-only "$BASE"...HEAD -- mods > changed.txt
+          rm -rf main/mods main/blocked.json && cp -R change/mods change/blocked.json main/
+          cd main && node tools/register.mjs index
+          if [ -s ../changed.txt ]; then xargs -d '\n' node tools/register.mjs verify < ../changed.txt; fi

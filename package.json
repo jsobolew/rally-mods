@@ -1,0 +1,8 @@
+{
+  "name": "rally-mods",
+  "version": "1.0.0",
+  "description": "The register of RallySim mods, and the skill that makes them",
+  "type": "module",
+  "bin": { "rally-mod": "skills/rally-mod/scripts/rally-mod.mjs" },
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,29 @@
+name: Report a mod
+description: It uses your work without permission, or it is broken or harmful.
+title: "Report: "
+body:
+  - type: input
+    id: mod
+    attributes:
+      label: Which mod
+      description: Its id or its address.
+    validations:
+      required: true
+  - type: dropdown
+    id: why
+    attributes:
+      label: What is wrong
+      options:
+        - It uses my work, or my company's marks, without permission
+        - It uses somebody else's work without permission
+        - It is offensive or harmful
+        - It does not work
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Tell us more
+      description: For your own work, say what it is and where the original can be seen. This page is public, so leave out private details.
+    validations:
+      required: true
