@@ -80,7 +80,7 @@ It is checked again automatically and the answer appears under your form. Then a
 
 ## Looking after the register
 
-- **A new mod** arrives as a pull request. Look at its preview and sources, then merge it. [`skills/rally-review`](skills/rally-review) helps an agent do the looking. The list publishes itself.
+- **A new mod** arrives as a pull request. Look at its preview and sources, then merge it. [`skills/rally-review`](skills/rally-review) helps an agent do the looking. The list publishes itself, and the game shows it within about five minutes. GitHub holds back the extra "Verify entries" check on these, because a workflow opened them: they have already been checked, so there is no need to approve it.
 - **Taking one off:** delete `mods/<id>.json` and add `{ "id": "<id>", "reason": "…" }` to `blocked.json`. Use `"address"` instead of `"id"` to block a whole repository.
 - **Once, when setting this up:** Settings, Actions, General, Workflow permissions: allow GitHub Actions to create pull requests.
 - `skills/rally-mod/scripts/lib`, `scripts/physics` and `templates/livery/livery.jpg` come from the game. Change them there and export again.
