@@ -42,7 +42,7 @@ Add it yourself in whichever way you like:
 - with `npx github:jsobolew/rally-mods register <address>`, if you have the GitHub CLI;
 - by hand, with a pull request.
 
-It is checked, and goes in by itself when it passes and the repository is yours or you have commits in it. The game shows it within about five minutes. Anything else waits for a person.
+It is checked, and goes in by itself when it passes and the repository is yours or you have commits in it. New ones are picked up every few minutes, and the game shows the mod soon after. If something is wrong, the answer on the pull request says what. A mod that isn't yours waits for a person.
 
 For a new version, raise `version` in your `mod.json` and push. The register takes it in within about an hour. To take your mod off, delete the file.
 

@@ -1,16 +1,16 @@
-# Somebody adds their mod: it is checked, and merged by itself when it passes.
-# This runs with the right to merge, so it uses only the register's own code from main. The pull request is read as data.
+# Somebody adds their mod in a pull request: it is checked, and merged by itself when it passes.
+# It runs on a timer, from main, and reads pull requests as data. So a pull request never starts anything
+# that has the right to merge, and the repository keeps GitHub's default block on pull_request_target.
 name: Register
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
-    branches: [main]
-    paths: ['mods/**']
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
   actions: write
-concurrency: register-${{ github.event.pull_request.number }}
+concurrency: register
 jobs:
   register:
     runs-on: ubuntu-latest
@@ -18,8 +18,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}
-      NUMBER: ${{ github.event.pull_request.number }}
-      HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,13 +27,6 @@ jobs:
         with:
           node-version: 22
       - id: check
-        run: node tools/register.mjs pull
-      - name: Merge
-        if: steps.check.outputs.answer == 'merge'
-        run: |
-          gh pr merge "$NUMBER" --squash --match-head-commit "$HEAD"
-          gh workflow run publish.yml --ref main
-      - name: Answer
-        run: gh pr comment "$NUMBER" --body-file result.md
-      - if: steps.check.outputs.answer == 'fix'
-        run: exit 1
+        run: node tools/register.mjs pulls
+      - if: steps.check.outputs.merged != '0'
+        run: gh workflow run publish.yml --ref main
