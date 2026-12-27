@@ -25,7 +25,7 @@ export async function resolve(s) {
     if (s.host === 'web' || /^[0-9a-f]{40}$/.test(s.ref)) return { ...s, commit: s.ref };
     const id = encodeURIComponent(s.repo), ref = encodeURIComponent(s.ref || 'HEAD'), token = globalThis.process?.env?.GITHUB_TOKEN;
     const r = await ask(s.host === 'github' ? `https://api.github.com/repos/${s.repo}/commits/${ref}` : s.host === 'gitlab' ? `https://gitlab.com/api/v4/projects/${id}/repository/commits/${ref}` : `https://codeberg.org/api/v1/repos/${s.repo}/commits?limit=1&stat=false${s.ref ? `&sha=${ref}` : ''}`, s.host === 'github' ? { headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) } } : {});
-    if (r.status === 403 || r.status === 429) throw new Error('The Git host asks you to wait before looking up more repositories. Try again in an hour.'); if (!r.ok) throw new Error(`There is no public repository at ${addressOf(s)}${s.ref ? `, or no "${s.ref}" in it` : ''}.`);
+    if (r.status === 403 || r.status === 429) throw new Error('The Git host asks you to wait before looking up more repositories. Try again in an hour.'); if (!r.ok) throw Object.assign(new Error(`There is no public repository at ${addressOf(s)}${s.ref ? `, or no "${s.ref}" in it` : ''}.`), { gone: r.status === 404 });
     const j = await r.json(), commit = s.host === 'gitlab' ? j.id : (Array.isArray(j) ? j[0] : j)?.sha; if (!/^[0-9a-f]{40}$/.test(commit ?? '')) throw new Error('The repository is empty.'); return { ...s, commit };
 }
 export function fileUrl(s, path) {

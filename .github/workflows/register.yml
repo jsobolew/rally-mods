@@ -1,0 +1,41 @@
+# Somebody adds their mod: it is checked, and merged by itself when it passes.
+# This runs with the right to merge, so it uses only the register's own code from main. The pull request is read as data.
+name: Register
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths: ['mods/**']
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency: register-${{ github.event.pull_request.number }}
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: check
+        run: node tools/register.mjs pull
+      - name: Merge
+        if: steps.check.outputs.answer == 'merge'
+        run: |
+          gh pr merge "$NUMBER" --squash --match-head-commit "$HEAD"
+          gh workflow run publish.yml --ref main
+      - name: Answer
+        run: gh pr comment "$NUMBER" --body-file result.md
+      - if: steps.check.outputs.answer == 'fix'
+        run: exit 1

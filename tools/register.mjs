@@ -1,42 +1,52 @@
-// What the register's workflows run. Mods are fetched and looked at as data; nothing from them is executed.
-//   node tools/register.mjs issue     reads the submitted form (GITHUB_EVENT_PATH), writes mods/<id>.json and result.md
-//   node tools/register.mjs add <address>     the same by hand
-//   node tools/register.mjs verify [mods/a.json …]     an entry must be exactly what the repository gives
-//   node tools/register.mjs index     index.json and the list in the README, from mods/ and blocked.json
-//   node tools/register.mjs alive     which registered repositories have gone
+// The register's own work. A line in mods/ is one file, mods/<id>.json, that holds the address of a repository:
+//   { "address": "https://github.com/you/your-mod" }
+// Mods are fetched and looked at as data; nothing from them, or from a pull request, is ever run.
+//   node tools/register.mjs add <address>     writes that file
+//   node tools/register.mjs index             index.json and the list in the README; takes in new versions
+//   node tools/register.mjs pull              what the workflow runs on a pull request (GITHUB_EVENT_PATH)
 import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { checkMod, LIMITS, TYPES } from '../skills/rally-mod/scripts/lib/format.js';
 import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve, sameHome } from '../skills/rally-mod/scripts/lib/source.js';
-const root = new URL('../', import.meta.url), json = async p => JSON.parse(await readFile(new URL(p, root), 'utf8')), entries = async () => Promise.all((await readdir(new URL('mods/', root))).filter(f => f.endsWith('.json')).sort().map(f => json(`mods/${f}`)));
-const [command, ...args] = process.argv.slice(2);
+const root = new URL('../', import.meta.url), json = async p => JSON.parse(await readFile(new URL(p, root), 'utf8')), text = v => `${JSON.stringify(v, null, 2)}\n`, FILE = /^mods\/([a-z0-9][a-z0-9-]{2,39})\.json$/;
+const addressIn = line => { if (!line || typeof line !== 'object' || typeof line.address !== 'string' || Object.keys(line).length !== 1) throw new Error('The file must hold only { "address": "https://github.com/you/your-mod" }.'); return line.address; };
+const registered = async () => Promise.all((await readdir(new URL('mods/', root))).filter(f => f.endsWith('.json')).sort().map(async f => ({ id: f.slice(0, -5), address: addressIn(await json(`mods/${f}`)) })));
+const blockedBy = (list, id, address) => list.find(b => b.address ? parseAddress(b.address).repo.toLowerCase() === parseAddress(address).repo.toLowerCase() : b.id === id);
 
-async function entryFor(address, commit) {
-    const s = await resolve(commit ? { ...parseAddress(address), ref: commit } : parseAddress(address)); if (s.host === 'web') throw new Error('The register takes repositories on GitHub, GitLab or Codeberg only, because their contents can be fixed at one commit.');
-    const m = await readManifest(s), r = await checkMod(m, f => fetchFile(s, f, LIMITS.file)); if (r.errors.length) throw Object.assign(new Error('The mod is not ready yet.'), { report: r });
-    const blocked = (await json('blocked.json')).find(b => b.address ? parseAddress(b.address).repo.toLowerCase() === s.repo.toLowerCase() : b.id === m.id); if (blocked) throw new Error(`This was taken off the register: ${blocked.reason}`);
-    const twin = (await entries()).find(e => e.id === m.id); if (twin && !sameHome(parseAddress(twin.address), s)) throw new Error(`The id "${m.id}" belongs to another mod. Choose another "id" in mod.json.`);
-    return { entry: { id: m.id, type: m.type, name: m.name, author: m.author, version: m.version, ...(m.description && { description: m.description }), licence: m.licence, rights: m.rights, sources: m.sources, address: addressOf(s), commit: s.commit, bytes: r.bytes, ...(m.preview && { preview: m.preview }), facts: r.facts }, report: r, twin, source: s };
-}
-const file = id => new URL(`mods/${id}.json`, root), text = v => `${JSON.stringify(v, null, 2)}\n`, lines = list => `\n\`\`\`text\n${list.map(l => `- ${l.replace(/[`\r\n]/g, ' ')}`).join('\n')}\n\`\`\`\n`, output = async (k, v) => { if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
-async function issue() {
-    const { issue: i } = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8')), address = (i.body ?? '').split(/^### /m).find(p => p.startsWith('Address of the mod'))?.split('\n').slice(1).join('\n').trim().split(/\s/)[0] ?? '';
-    try {
-        const { entry, report, twin, source } = await entryFor(address); if (twin?.commit === entry.commit) throw new Error('This version is already registered.'); if (twin && twin.version === entry.version) throw new Error(`Version ${entry.version} is already registered. Raise "version" in mod.json first.`);
-        await writeFile(file(entry.id), text(entry)); const owner = source.repo.split('/')[0], same = source.host === 'github' && owner.toLowerCase() === i.user.login.toLowerCase();
-        await writeFile(new URL('result.md', root), `**${entry.name}** ${entry.version}, ${TYPES[entry.type].toLowerCase()} by ${entry.author}. ${twin ? `Replaces ${twin.version}.` : 'New.'}\n\n${entry.address} at \`${entry.commit.slice(0, 10)}\`, ${(entry.bytes / 1048576).toFixed(1)} MB, ${entry.licence}.\n\nThe check found no errors.${report.warnings.length ? ` Worth a look:\n${lines(report.warnings)}` : ''}\nWhere it came from (${entry.rights}):\n${lines(entry.sources)}\n${same ? 'Sent in by the owner of the repository.' : `**Sent in by \`${i.user.login}\`, but the repository belongs to \`${owner}\`.**`}\n\nBefore merging: look at the preview, and say no to anything taken from another game or carrying a real company's marks without permission.\n`);
-        await output('ok', 'true'); await output('id', entry.id); await output('title', `${twin ? 'Update' : 'Add'} ${entry.id} ${entry.version}`);
-    } catch (e) { console.error(e.message); await writeFile(new URL('result.md', root), `Not registered yet. ${lines([e.message, ...e.report?.errors ?? []])}\nFix it, then edit this issue to have it checked again. You can check it yourself first with \`npx github:${process.env.GITHUB_REPOSITORY ?? 'jsobolew/rally-mods'} check .\`\n`); await output('ok', 'false'); }
-}
-async function verify(files) {
-    let bad = 0; for (const f of files.length ? files : (await readdir(new URL('mods/', root))).filter(n => n !== '.gitkeep').map(n => `mods/${n}`)) { if (!/^mods\/[a-z0-9-]+\.json$/.test(f)) { console.error(`${f}: entries live in mods/<id>.json`); bad++; continue; }
-        let e; try { e = await json(f); } catch (x) { if (x.code === 'ENOENT') { console.log(`${f}: removed`); continue; } console.error(`${f}: ${x.message}`); bad++; continue; }
-        try { if (!/^[0-9a-f]{40}$/.test(e.commit ?? '')) throw new Error('needs the full commit'); const { entry } = await entryFor(e.address, e.commit); if (f !== `mods/${entry.id}.json`) throw new Error(`must be called mods/${entry.id}.json`); if (text(entry) !== text(e)) throw new Error(`differs from the repository. Run: node tools/register.mjs add ${entry.address}`); console.log(`${f}: fine`); } catch (x) { console.error(`${f}: ${[x.message, ...x.report?.errors ?? []].join(' ')}`); bad++; } }
-    if (bad) process.exitCode = 1;
+// The full line of index.json for a repository, at the commit it has now. was: its line until now, kept while the version is the same.
+async function lineFor(address, was) {
+    const given = { ...parseAddress(address), ref: '' }; if (given.host === 'web') throw new Error('The register takes repositories on GitHub, GitLab or Codeberg.'); const s = await resolve(given); if (was?.commit === s.commit) return { line: was, warnings: [] };
+    const m = await readManifest(s); if (was && m.id === was.id && m.version === was.version) return { line: was, warnings: [] };
+    const r = await checkMod(m, f => fetchFile(s, f, LIMITS.file)); if (r.errors.length) throw Object.assign(new Error(r.errors.join(' ')), { errors: r.errors });
+    return { line: { id: m.id, type: m.type, name: m.name, author: m.author, version: m.version, ...(m.description && { description: m.description }), licence: m.licence, address: addressOf(s), commit: s.commit, bytes: r.bytes, ...(m.preview && { preview: m.preview }), facts: r.facts }, warnings: r.warnings };
 }
 async function index() {
-    const blocked = await json('blocked.json'); if (!Array.isArray(blocked) || blocked.some(b => !b.id === !b.address)) throw new Error('blocked.json: each line needs an id or an address, and a reason.'); const list = (await entries()).map(({ rights, sources, ...e }) => e);
-    await writeFile(new URL('index.json', root), text({ format: 1, mods: list, blocked })); const readme = await readFile(new URL('README.md', root), 'utf8'), safe = s => s.replace(/[|[\]\\]/g, ' ');
+    const blocked = await json('blocked.json'); if (!Array.isArray(blocked) || blocked.some(b => !b.id === !b.address)) throw new Error('blocked.json: each line needs an id or an address, and a reason.');
+    const before = await json('index.json').then(i => i.mods, () => []), list = []; for (const { id, address } of await registered()) {
+        if (blockedBy(blocked, id, address)) continue; const old = before.find(m => m.id === id), was = old && sameHome(parseAddress(old.address), parseAddress(address)) ? old : undefined;
+        try { const { line } = await lineFor(address, was); if (line.id !== id) throw new Error(`calls itself "${line.id}" now`); if (line !== was) console.log(`${id}: ${line.version}`); list.push(line); } catch (e) { console.log(`${id}: ${e.gone ? 'left out' : was ? 'stays as it was' : 'not listed'}. ${e.message}`); if (was && !e.gone) list.push(was); } // a broken new version never replaces a good one
+    }
+    await writeFile(new URL('index.json', root), text({ format: 1, mods: list, blocked })); const readme = await readFile(new URL('README.md', root), 'utf8'), safe = s => s.replace(/[|[\]\\`]/g, ' ');
     await writeFile(new URL('README.md', root), readme.replace(/<!-- mods -->[\s\S]*<!-- \/mods -->/, () => `<!-- mods -->\n${list.length ? `| Mod | Kind | By | Licence |\n| --- | --- | --- | --- |\n${list.map(e => `| [${safe(e.name)}](${e.address}) ${e.version} | ${TYPES[e.type]} | ${safe(e.author)} | ${safe(e.licence)} |`).join('\n')}` : 'None yet.'}\n<!-- /mods -->`)); console.log(`${list.length} mods, ${blocked.length} blocked`);
 }
-async function alive() { let gone = 0; for (const e of await entries()) try { const m = await readManifest({ ...parseAddress(e.address), commit: e.commit }); if (m.id !== e.id) throw new Error('holds something else now'); } catch (x) { gone++; console.error(`${e.id}: ${x.message}`); } console.log(gone ? `${gone} gone` : 'All there'); if (gone) process.exitCode = 1; }
-if (command === 'issue') await issue(); else if (command === 'verify') await verify(args); else if (command === 'index') await index(); else if (command === 'alive') await alive(); else if (command === 'add' && args[0]) { try { const { entry, report } = await entryFor(args[0]); await writeFile(file(entry.id), text(entry)); report.warnings.forEach(w => console.log(`! ${w}`)); console.log(`mods/${entry.id}.json`); } catch (e) { console.error([e.message, ...e.report?.errors ?? []].join('\n')); process.exitCode = 1; } } else { console.error('issue, add <address>, verify, index or alive'); process.exitCode = 2; }
+
+// A pull request goes in by itself when all it does is add, move or remove lines for repositories its sender works on.
+async function pull() {
+    const { pull_request: pr, repository } = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8')), who = pr.user.login, api = async (path, accept = 'application/vnd.github+json') => fetch(`https://api.github.com/${path}`, { headers: { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(process.env.GITHUB_TOKEN && { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }) } }), get = async path => { const r = await api(path); if (!r.ok) throw new Error(`GitHub answered ${r.status}.`); return r.json(); };
+    const works = async address => { const s = parseAddress(address); if (s.host !== 'github') return false; if (s.repo.split('/')[0].toLowerCase() === who.toLowerCase()) return true; const r = await api(`repos/${s.repo}/commits?per_page=1&author=${encodeURIComponent(who)}`); return r.ok && (await r.json()).length > 0; };
+    const bad = [], wait = [], good = [], blocked = await json('blocked.json'), now = await registered(), files = await get(`repos/${repository.full_name}/pulls/${pr.number}/files?per_page=100`);
+    if (!files.length || files.length > 10) wait.push('It changes no files, or more than ten.');
+    for (const f of files.length > 10 ? [] : files) {
+        const id = f.filename.match(FILE)?.[1], old = now.find(m => m.id === id); if (!id) { wait.push(`${f.filename} is not a mod's file (mods/<id>.json).`); continue; }
+        if (!['added', 'modified', 'removed'].includes(f.status)) { wait.push(`${f.filename} is ${f.status}.`); continue; } if (old && !await works(old.address)) { wait.push(`"${id}" is somebody else's mod.`); continue; } if (f.status === 'removed') { good.push(`${id} comes off the register.`); continue; }
+        try {
+            const r = await api(`repos/${repository.full_name}/contents/${f.filename}?ref=${pr.head.sha}`, 'application/vnd.github.raw+json'); if (!r.ok) throw new Error(`GitHub answered ${r.status} for the file.`); const body = await r.text(); if (body.length > 2000) throw new Error('The file is too long.'); let parsed; try { parsed = JSON.parse(body); } catch { throw new Error('The file is not valid JSON.'); }
+            const address = addressIn(parsed), off = blockedBy(blocked, id, address); if (off) throw new Error(`This was taken off the register: ${off.reason}`); const { line, warnings } = await lineFor(address); if (line.id !== id) throw new Error(`The mod calls itself "${line.id}", so the file must be mods/${line.id}.json.`);
+            const same = now.find(m => m.id !== id && sameHome(parseAddress(m.address), parseAddress(address))); if (same) throw new Error(`That repository is registered already, as "${same.id}".`);
+            if (await works(address)) good.push(`${line.name} ${line.version}, ${TYPES[line.type].toLowerCase()} by ${line.author}.${warnings.map(w => ` Worth a look: ${w}`).join('')}`); else wait.push(`GitHub does not show that ${who} works on ${line.address}.`);
+        } catch (e) { bad.push(...(e.errors ?? [e.message]).map(m => `${f.filename}: ${m}`)); }
+    }
+    const lines = list => `\n\`\`\`text\n${list.map(l => `- ${l.replace(/[`\r\n]/g, ' ')}`).join('\n')}\n\`\`\`\n`, answer = bad.length ? 'fix' : wait.length ? 'wait' : 'merge';
+    await writeFile(new URL('result.md', root), { fix: `Not yet. ${lines(bad)}\nFix it and it is checked again: push to this pull request, or close and reopen it if the fix was in the mod itself.\n`, wait: `This one needs a person to look at it. ${lines(wait)}`, merge: `Done, it passes. ${lines(good)}\nThe game shows it within about five minutes.\n` }[answer]); console.log(answer, ...bad, ...wait, ...good); if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `answer=${answer}\n`);
+}
+const [command, address] = process.argv.slice(2);
+try { if (command === 'index') await index(); else if (command === 'pull') await pull(); else if (command === 'add' && address) { const { line, warnings } = await lineFor(address), twin = (await registered()).find(m => m.id === line.id); if (twin && !sameHome(parseAddress(twin.address), parseAddress(address))) throw new Error(`The id "${line.id}" belongs to another mod.`); await writeFile(new URL(`mods/${line.id}.json`, root), text({ address: line.address })); warnings.forEach(w => console.log(`! ${w}`)); console.log(`mods/${line.id}.json`); } else { console.error('add <address>, index or pull'); process.exitCode = 2; } } catch (e) { console.error(e.message); process.exitCode = 1; }

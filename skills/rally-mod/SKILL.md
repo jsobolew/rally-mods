@@ -86,16 +86,16 @@ From here anyone can play it by pasting the address on the Mods page. Registerin
 
 ## 5. Register
 
-`rally-mod register <folder or address>` checks the published version and prints a link to a form that is already filled in. The person opens it, ticks three boxes and sends it.
+```sh
+rally-mod register <folder or address>
+```
 
-To send it for them, show them these three statements and get a clear yes to each. Then add `--send`, which uses their GitHub CLI and posts publicly under their name:
+It checks the published version and adds one small file with the repository's address to the register, `mods/<id>.json` in https://github.com/jsobolew/rally-mods. That is all a registration is. It uses the person's GitHub CLI and is public under their name, so ask first. Without `gh`, `--link` prints a link that opens GitHub with the file already written.
 
-1. I made what is in it, or have permission to share it, and mod.json says where everything came from.
-2. Nothing in it was taken from another game, and it carries no real company's marks without that company's permission.
-3. I have read the rules (https://github.com/jsobolew/rally-mods/blob/main/RULES.md), and understand that a mod which breaks them is removed.
+Registering says that they may share what is in the mod, that nothing in it comes from another game, and that it carries no real company's marks without permission. Tell them so when you ask. The rules: https://github.com/jsobolew/rally-mods/blob/main/RULES.md
 
-The answer arrives as a comment on that issue within a few minutes. A person then decides, so do not say it is listed until it is.
+A pull request for the person's own repository is checked and merged by itself, and the game shows the mod a few minutes later. If it stays open, the answer on it says what to fix or that somebody has to look. Do not say the mod is listed until it is.
 
 ## A new version
 
-Change the files, raise `version` in `mod.json`, check, push, and register again. Players keep the registered commit until the new one is accepted. Never change `id` after registering.
+Change the files, raise `version` in `mod.json`, check and push. The register takes it in within about an hour, if it passes; until then, and if it does not, players keep the last good version. Never change `id` after registering. To take a mod off, delete its file from the register the same way.

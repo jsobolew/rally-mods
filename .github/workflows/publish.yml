@@ -1,8 +1,11 @@
+# Writes the list the game reads. Every hour it also takes in new versions from the authors' repositories.
 name: Publish the list
 on:
   push:
     branches: [main]
     paths: ['mods/**', 'blocked.json']
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,15 +13,21 @@ concurrency: publish
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node tools/register.mjs index
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/register.mjs index
       - run: |
           git diff --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Publish the list"
+          git pull --rebase
           git push

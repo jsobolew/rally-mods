@@ -26,12 +26,27 @@ npx github:jsobolew/rally-mods check morav-kestrel
 
 `new` starts from a [template](skills/rally-mod/templates) that already works, so there is always something to drive while you change it. The [Morav Skarvane](https://github.com/jsobolew/morav-skarvane) is a finished one.
 
-## Register yours
+## Add yours
 
-1. Put the folder in a public repository on GitHub, GitLab or Codeberg.
-2. Paste its address on the game's Mods page, under **Register**, or run `npx github:jsobolew/rally-mods register <address>`. Both check it at once and give you [this form](../../issues/new?template=add-mod.yml), filled in.
+This register is a folder of small files, one for each mod. Yours is `mods/<id>.json`, with the `id` from your `mod.json` and the address of your public repository on GitHub, GitLab or Codeberg:
 
-It is checked again automatically and the answer appears under your form. Then a person looks at it. Do the same for a new version, after raising `version` in `mod.json`. Please read the [rules](RULES.md) first.
+```json
+{
+  "address": "https://github.com/you/your-mod"
+}
+```
+
+Add it yourself in whichever way you like:
+
+- on the game's Mods page, under **Register**, which checks your mod and opens GitHub with the file written;
+- with `npx github:jsobolew/rally-mods register <address>`, if you have the GitHub CLI;
+- by hand, with a pull request.
+
+It is checked, and goes in by itself when it passes and the repository is yours or you have commits in it. The game shows it within about five minutes. Anything else waits for a person.
+
+For a new version, raise `version` in your `mod.json` and push. The register takes it in within about an hour. To take your mod off, delete the file.
+
+By adding a mod you say that it keeps to the [rules](RULES.md).
 
 ## The list
 
@@ -80,7 +95,6 @@ It is checked again automatically and the answer appears under your form. Then a
 
 ## Looking after the register
 
-- **A new mod** arrives as a pull request. Look at its preview and sources, then merge it. [`skills/rally-review`](skills/rally-review) helps an agent do the looking. The list publishes itself, and the game shows it within about five minutes. GitHub holds back the extra "Verify entries" check on these, because a workflow opened them: they have already been checked, so there is no need to approve it.
+- **New mods** go in by themselves. Pull requests that stay open need a person: [`skills/rally-review`](skills/rally-review) helps an agent do the looking.
 - **Taking one off:** delete `mods/<id>.json` and add `{ "id": "<id>", "reason": "…" }` to `blocked.json`. Use `"address"` instead of `"id"` to block a whole repository.
-- **Once, when setting this up:** Settings, Actions, General, Workflow permissions: allow GitHub Actions to create pull requests.
 - `skills/rally-mod/scripts/lib`, `scripts/physics` and `templates/livery/livery.jpg` come from the game. Change them there and export again.

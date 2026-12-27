@@ -7,16 +7,16 @@ import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { checkManifest, checkMod, filesOf, LICENCES, LIMITS, RIGHTS, SKIES, TYPES } from './lib/format.js';
 import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve } from './lib/source.js';
-import { refreshRegister, submitUrl } from './lib/register.js';
+import { addUrl, lineOf, refreshRegister, REPO } from './lib/register.js';
 import { manifestOf, scaffold, slug } from './lib/scaffold.js';
-import { examine, issueFor, PROMISES } from './lib/submit.js';
+import { examine } from './lib/submit.js';
 
 const HELP = `rally-mod new <car|livery|sponsors> "Name"      starts a mod from a working template
 rally-mod stage <route file> "Name"             makes a stage from a GPX, KML or GeoJSON route
 rally-mod stage --invent <number> "Name"        makes a stage on an invented road; another number, another road
 rally-mod check [folder or address]             says what is wrong, if anything
-rally-mod register [folder or address]          checks the published repository and prints the link that registers it
-rally-mod register [folder or address] --send   registers it with the GitHub CLI (gh)
+rally-mod register [folder or address]          checks the published repository and adds it to the register with the GitHub CLI (gh)
+rally-mod register [folder or address] --link   only prints the link that adds it
 
 For new and stage:
   --out <folder>            where to put it (default: the name)
@@ -29,7 +29,7 @@ For stage:
   --surface gravel|tarmac   --width <metres, 3 to 9>   --woods <percent, 0 to 100>
   --sky ${Object.keys(SKIES).join('|')}
   --plain                   do not fetch the real hills, houses, woods and lakes`;
-const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, send: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
+const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, plain: { type: 'boolean' }, invent: text, link: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
 const say = (mark, list) => list.forEach(t => console.log(`  ${mark} ${t}`)), folder = async path => { try { return (await stat(path)).isDirectory(); } catch { return false; } }, here = path => relative(process.cwd(), path) || '.';
 const manifestIn = async top => { const b = await readFile(join(top, 'mod.json'), 'utf8').catch(() => null); if (b === null) return null; try { return JSON.parse(b.replace(/^\ufeff/, '')); } catch (e) { throw new Error(`mod.json is not valid JSON: ${e.message}`); } };
 const describe = (m, r) => { console.log(`${m.name ?? 'This mod'}, ${TYPES[m.type]?.toLowerCase() ?? 'unknown kind'}, ${filesOf(m).length} files, ${(r.bytes / 1048576).toFixed(1)} MB`); if (Object.keys(r.facts).length) console.log(`  ${Object.entries(r.facts).map(([k, v]) => `${k} ${v}`).join(', ')}`); say('✗', r.errors); say('!', r.warnings); if (r.errors.length) { console.log(`\n${r.errors.length} to fix.`); process.exitCode = 1; } return !r.errors.length; };
@@ -82,8 +82,13 @@ async function send(where = '.') {
     const known = await refreshRegister().catch(() => null), r = await examine(address, known); console.log(`${r.address} at ${r.source.commit.slice(0, 10)}`); if (!describe(r.manifest, r.report)) return;
     if (top && (git(top, 'rev-parse', 'HEAD') !== r.source.commit || git(top, 'status', '--porcelain', '--', '.'))) console.log('  ! This folder differs from what is published. Commit and push first if the newer version is the one to register.');
     if (!known) console.log('  ! The register could not be read, so names already taken were not checked.');
-    if (!o.send) { console.log(`\nIt passes. Open this, tick the three boxes and send it:\n${submitUrl(r.address)}`); return; }
-    const { repo, title, body } = issueFor(r.address); let url; try { url = execFileSync('gh', ['issue', 'create', '--repo', repo, '--title', title, '--body', body], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { throw new Error(`The GitHub CLI could not send it: ${(e.stderr || e.message).trim()}\nOpen this instead:\n${submitUrl(r.address)}`); }
-    console.log(`\nSent, with your word that:\n${PROMISES.map(p => `  - ${p}`).join('\n')}\nThe answer appears here within a few minutes:\n${url}`);
+    if (r.listed) { console.log(`\n${r.note}`); return; } const line = lineOf(r.manifest.id, r.address), link = `Open this and press "Commit changes" or "Propose changes":\n${addUrl(r.manifest.id, r.address)}`; if (o.link) { console.log(`\nIt passes. ${link}`); return; }
+    const gh = (path, method, body) => { const out = execFileSync('gh', ['api', path, '--method', method ?? 'GET', ...(body ? ['--input', '-'] : [])], { encoding: 'utf8', input: body && JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'] }); return out ? JSON.parse(out) : null; }, title = `Add ${r.manifest.id}`, content = Buffer.from(line.text).toString('base64');
+    try {
+        const home = gh(`repos/${REPO}`), branch = home.default_branch; if (home.permissions?.push) { gh(`repos/${REPO}/contents/${line.path}`, 'PUT', { message: title, content, branch }); console.log(`\nAdded: https://github.com/${REPO}/blob/${branch}/${line.path}\nThe game shows it within about five minutes.`); return; }
+        const me = gh('user').login, fork = gh(`repos/${REPO}/forks`, 'POST', {}).full_name, name = `add-${r.manifest.id}`; for (let i = 0; ; i++) try { gh(`repos/${fork}/merge-upstream`, 'POST', { branch }); break; } catch (e) { if (i > 9) throw e; await new Promise(q => setTimeout(q, 3000)); } // a new fork takes a moment
+        const { object } = gh(`repos/${fork}/git/ref/heads/${branch}`); try { gh(`repos/${fork}/git/refs`, 'POST', { ref: `refs/heads/${name}`, sha: object.sha }); } catch { gh(`repos/${fork}/git/refs/heads/${name}`, 'PATCH', { sha: object.sha, force: true }); }
+        gh(`repos/${fork}/contents/${line.path}`, 'PUT', { message: title, content, branch: name }); const pull = gh(`repos/${REPO}/pulls`, 'POST', { title, head: `${me}:${name}`, base: branch, body: r.address }); console.log(`\nSent: ${pull.html_url}\nIt is checked and goes in by itself in a minute or two. If something is wrong, the answer is there.`);
+    } catch (e) { throw new Error(`The GitHub CLI could not add it: ${(e.stderr || e.message).trim()}\n${link}`); }
 }
 try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'register') await send(args[0]); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.message); process.exitCode = 1; }
