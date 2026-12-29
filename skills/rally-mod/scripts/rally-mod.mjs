@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 // Makes, checks and publishes RallySim mods. Needs Node 20 and nothing else. The lib and physics folders beside this file come from the game.
-import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve as full } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { checkManifest, checkMod, filesOf, LICENCES, LIMITS, LOOKS, RIGHTS, SKIES, TYPES } from './lib/format.js';
+import { CALLS, checkManifest, checkMod, filesOf, LICENCES, LIMITS, LOOKS, refusal, RIGHTS, SKIES, TYPES } from './lib/format.js';
 import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve } from './lib/source.js';
 import { refreshRegister } from './lib/register.js';
 import { manifestOf, scaffold, slug } from './lib/scaffold.js';
 import { share, unshare } from './lib/share.js';
+import { packVoice } from './lib/bank.js';
 
 const HELP = `rally-mod new <car|livery|sponsors> "Name"      starts a mod from a working template
 rally-mod stage <route file> "Name"             makes a stage from a GPX, KML or GeoJSON route
 rally-mod stage --invent <number> "Name"        makes a stage on an invented road; another number from 1 to 9999, another road
+rally-mod pacenotes <recordings> "Name"          makes a co-driver from a folder of WAV recordings, one for each call
+rally-mod pacenotes --words                     lists the calls: the name of the recording, and what is said in English
 rally-mod check [folder or address]             says what is wrong, if anything
 rally-mod publish [folder]                      checks it and puts it in the game for everybody; again with a higher version to update it
 rally-mod remove <id>                           takes your own mod off and deletes its files
@@ -22,7 +25,7 @@ rally-mod list                                  the mods in the game now
 For publish and remove:
   --key <key>               the mod's key, when it was published from another computer or from the game
 
-For new and stage:
+For new, stage and pacenotes:
   --out <folder>            where to put it (default: the name)
   --author, --description, --version
   --licence <licence>       ${LICENCES.join(', ')}
@@ -35,7 +38,7 @@ For stage:
   --sky ${Object.keys(SKIES).join('|')}
   --look ${Object.keys(LOOKS).join('|')}      what grows beside the road (default: northern fields and woods)
   --plain                   do not fetch the real hills, houses, woods and lakes`;
-const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, look: text, plain: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
+const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, look: text, plain: { type: 'boolean' }, words: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
 const say = (mark, list) => list.forEach(t => console.log(`  ${mark} ${t}`)), folder = async path => { try { return (await stat(path)).isDirectory(); } catch { return false; } }, here = path => relative(process.cwd(), path) || '.';
 const manifestIn = async top => { const b = await readFile(join(top, 'mod.json'), 'utf8').catch(() => null); if (b === null) return null; try { return JSON.parse(b.replace(/^\ufeff/, '')); } catch (e) { throw new Error(`mod.json is not valid JSON: ${e.message}`); } };
 const describe = (m, r) => { console.log(`${m.name ?? 'This mod'}, ${TYPES[m.type]?.toLowerCase() ?? 'unknown kind'}, ${filesOf(m).length} files, ${(r.bytes / 1048576).toFixed(1)} MB`); if (Object.keys(r.facts).length) console.log(`  ${Object.entries(r.facts).map(([k, v]) => `${k} ${v}`).join(', ')}`); say('✗', r.errors); say('!', r.warnings); if (r.errors.length) { console.log(`\n${r.errors.length} to fix.`); process.exitCode = 1; } return !r.errors.length; };
@@ -47,16 +50,23 @@ async function opened(where) {
     }
     const s = await resolve(parseAddress(where)); console.log(`${addressOf(s)} at ${s.commit.slice(0, 10) || 'its web address'}`); return { m: await readManifest(s), read: f => fetchFile(s, f, LIMITS.file) };
 }
-async function check(where = '.') { const { m, read } = await opened(where), r = await checkMod(m, read); if (r.bytes > LIMITS.shared) r.errors.push(`The mod is ${Math.ceil(r.bytes / 1048576)} MB. The most is ${LIMITS.shared / 1048576} MB.`); if (describe(m, r)) console.log('\nReady to share.'); }
+async function check(where = '.') { const { m, read } = await opened(where), r = await checkMod(m, read); if (r.bytes > LIMITS.shared) r.errors.push(`The mod is ${Math.ceil(r.bytes / 1048576)} MB. The most is ${LIMITS.shared / 1048576} MB.`); if (describe(m, r)) console.log(refusal(m) ? `\nReady to drive. ${refusal(m)}` : '\nReady to share.'); }
 const about = was => ({ author: o.author ?? was?.author ?? 'Your name', description: o.description ?? was?.description, licence: o.licence ?? was?.licence ?? 'CC-BY-4.0', rights: o.rights ?? was?.rights ?? 'own', version: o.version ?? was?.version });
 // Writes the texts around a mod. What somebody has changed by hand stays as it is.
 async function write(top, m, fresh) { for (const [path, body] of Object.entries(scaffold(m))) { const to = join(top, path); if (!fresh && path !== 'mod.json' && await stat(to).catch(() => null)) continue; await mkdir(dirname(to), { recursive: true }); await writeFile(to, body); } }
 async function start(type, name) {
-    if (type === 'stage') throw new Error('Stages are made from a route: rally-mod stage route.gpx "Name"'); if (!Object.hasOwn(TYPES, type ?? '') || !name) throw new Error('Say what to start, for example: rally-mod new car "Morav Kestrel"');
-    const top = full(o.out ?? slug(name)); if (await manifestIn(top)) throw new Error(`${basename(top)} already has a mod in it.`); const own = { car: { model: 'car.glb', base: 'fabia' }, livery: { for: 'skarvane', image: 'livery.jpg' }, sponsors: { boards: ['board-1.png', 'board-2.png'] } }[type];
+    if (type === 'pacenotes') throw new Error('Pacenotes are made from recordings: rally-mod pacenotes <folder> "Name"'); if (type === 'stage') throw new Error('Stages are made from a route: rally-mod stage route.gpx "Name"'); if (!Object.hasOwn(TYPES, type ?? '') || !name) throw new Error('Say what to start, for example: rally-mod new car "Morav Kestrel"');
+    const top = full(o.out ?? slug(name)); if (await manifestIn(top)) throw new Error(`${basename(top)} already has a mod in it.`); const own = { car: { model: 'car.glb', base: 'rally2' }, livery: { for: 'skarvane', image: 'livery.jpg' }, sponsors: { boards: ['board-1.png', 'board-2.png'] } }[type];
     const from = { car: 'The rally-mod starter car', livery: 'Painted over the Morav Skarvane\'s sheet', sponsors: 'The rally-mod example boards' }[type];
     const m = manifestOf({ name, type, ...about(), sources: o.source ?? [from], [type]: own }), wrong = checkManifest(m).errors; if (wrong.length) throw new Error(wrong.join('\n'));
     await mkdir(top, { recursive: true }); await cp(new URL(`../templates/${type}`, import.meta.url), top, { recursive: true, force: false }); await write(top, m, false); console.log(`${top}\nIt works as it is. Now replace ${filesOf({ type, [type]: own }).join(' and ')} and say in mod.json where the new files came from.\n`); await check(top);
+}
+
+async function pacenotes(from, name) {
+    if (o.words) { for (const [call, said] of Object.entries(CALLS)) console.log(`${call}\t${said}`); return; } if (!from || !name) throw new Error('Say where the recordings are and what the co-driver is called: rally-mod pacenotes recordings "Calm Anna"');
+    const top = full(o.out ?? slug(name)), old = await manifestIn(top); if (old && old.type !== 'pacenotes') throw new Error(`${basename(top)} holds a ${old.type}, not pacenotes.`); if (!o.source && !old) throw new Error('Say whose voice it is or what made it, for example: --source "Read by Name" or --source "Spoken by <program and voice>, <licence>"');
+    const m = manifestOf({ name, id: old?.id, type: 'pacenotes', ...about(old), sources: o.source ?? old.sources, preview: old?.preview, pacenotes: { voice: 'voice.wav', words: 'words.json' } }), wrong = checkManifest(m).errors; if (wrong.length) throw new Error(wrong.join('\n'));
+    const { voice, words } = await packVoice(await readdir(from), async f => new Uint8Array(await readFile(join(from, f)))); await mkdir(top, { recursive: true }); await writeFile(join(top, 'voice.wav'), voice); await writeFile(join(top, 'words.json'), `${JSON.stringify(words)}\n`); await write(top, m, false); console.log(`${top}\n`); await check(top);
 }
 
 function invented(seed, km) { const points = []; let a = seed, x = 0, z = 0; for (let i = 0; i < Math.round(km * 1000 / 24) + 1; i++) { a += Math.sin(i * .37 + seed) * .26 + Math.sin(i * .113 + seed * 2) * .1; a += (seed - a) * .02; x += Math.sin(a) * 24; z += Math.cos(a) * 24; points.push({ lat: 54 + z / 110540, lon: 22 + x / 65430 }); } return points; }
@@ -92,4 +102,4 @@ async function publish(where = '.') {
 }
 async function remove(id) { if (!id) throw new Error('Say which: rally-mod remove <id>'); const key = o.key ?? (await keys())[id]; if (!key) throw new Error(`There is no key for "${id}" in ${KEYS}. Only whoever published it can take it off.`); await unshare(id, key); console.log(`${id} is off the list and its files are deleted. The id stays yours.`); }
 async function showList() { const { mods } = await refreshRegister(), mine = await keys(); for (const m of mods) console.log(`${m.id}  ${m.version}  ${TYPES[m.type]}  ${m.name}, by ${m.author}${mine[m.id] ? '  (yours)' : ''}`); if (!mods.length) console.log('There are no mods yet.'); }
-try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'publish') await publish(args[0]); else if (command === 'remove') await remove(args[0]); else if (command === 'list') await showList(); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.report?.errors?.length > 1 ? e.report.errors.join('\n') : e.message); process.exitCode = 1; }
+try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'pacenotes') await pacenotes(...args); else if (command === 'publish') await publish(args[0]); else if (command === 'remove') await remove(args[0]); else if (command === 'list') await showList(); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.report?.errors?.length > 1 ? e.report.errors.join('\n') : e.message); process.exitCode = 1; }

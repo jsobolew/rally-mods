@@ -3,13 +3,24 @@ import { openGates } from './gates.js';
 export const STATE = { time: 0, position: 1, rotation: 4, speed: 8, rpm: 9, gear: 10, ticks: 11, impact: 12, stalled: 13, clutch: 15, velocity: 16, wheels: 20, steer: 52, forces: 60, gravel: 156, dust: 204 };
 export const AUTO_GEAR = -0x80000000;
 export const PAGE = 64;
+const PARTS = { world: 0, collider: 1, heights: 2, stage: 3 }; // Bridge.cpp
 
+const headSize = head => { if (new TextDecoder().decode(head.subarray(0, 8)) !== 'RWEBPK01') throw new Error('Not a stage pack'); return new DataView(head.buffer, head.byteOffset).getUint32(8, true); }, words = bytes => JSON.parse(new TextDecoder().decode(bytes));
 export function openPack(buffer) {
-    const bytes = new Uint8Array(buffer);
-    if (new TextDecoder().decode(bytes.subarray(0, 8)) !== 'RWEBPK01') throw new Error('Not a stage pack');
-    const size = new DataView(buffer).getUint32(8, true), meta = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + size)));
-    const pack = { meta, buffer, section(name, Type = Uint8Array) { const [at, n] = meta.sections[name]; return new Type(buffer, 12 + size + at, n / Type.BYTES_PER_ELEMENT); } };
-    if (meta.sections.collider) { pack.repaired = levelPeaks(pack); pack.gates = openGates(pack); } return pack;
+    const bytes = new Uint8Array(buffer), size = headSize(bytes), meta = words(bytes.subarray(12, 12 + size));
+    return ready({ meta, drop() {}, section(name, Type = Uint8Array) { const [at, n] = meta.sections[name]; return new Type(buffer, 12 + size + at, n / Type.BYTES_PER_ELEMENT); } });
+}
+// The same from a stream, as it arrives. Every section gets memory of its own, so none of the stage is held twice and
+// drop() gives back what nobody reads any more: a phone has no room for the whole of a long stage beside its picture.
+export async function readPack(stream) {
+    const reader = stream.getReader(); let chunk = new Uint8Array(), at = 0;
+    const take = async n => { const out = new Uint8Array(n); for (let have = 0; have < n;) { if (at === chunk.length) { const { done, value } = await reader.read(); if (done) throw new Error('The stage did not arrive whole. Load the page again.'); chunk = value; at = 0; } const k = Math.min(n - have, chunk.length - at); out.set(chunk.subarray(at, at + k), have); have += k; at += k; } return out; };
+    const meta = words(await take(headSize(await take(12)))), own = {}; let passed = 0;
+    for (const [name, [from, n]] of Object.entries(meta.sections).sort((a, b) => a[1][0] - b[1][0])) { await take(from - passed); own[name] = await take(n); passed = from + n; }
+    return ready({ meta, drop(...names) { for (const n of names) if (own[n]) own[n] = null; }, section(name, Type = Uint8Array) { const s = own[name]; if (s === null) throw new Error(`The stage's ${name} is no longer in memory`); return new Type(s.buffer, 0, s.length / Type.BYTES_PER_ELEMENT); } });
+}
+function ready(pack) {
+    const { meta } = pack; if (meta.sections.collider) { pack.repaired = levelPeaks(pack); pack.gates = openGates(pack); } return pack;
 }
 
 // The survey left a few points standing metres above everything around them: stone needles beside the road that are solid
@@ -47,13 +58,16 @@ function levelPeaks(pack) {
 }
 
 export class Physics {
-    constructor(module, pack) {
-        this.m = module; const { grid: g, start, startIndex, car, equipment } = pack.meta, held = [];
-        const put = data => { const p = module._malloc(data.byteLength); module.HEAPU8.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), p); held.push(p); return p; };
-        const parts = ['stage', 'world', 'collider'].flatMap(n => { const s = pack.section(n); return [put(s), s.byteLength]; });
-        this.sim = module._web_create(...parts, put(pack.section('heights')), g.nx, g.nz, put(new Float32Array([g.minX, g.minZ, g.cell, g.base, g.step])), put(new Float32Array(start)), startIndex, car, equipment);
-        held.forEach(p => module._free(p));
-        if (!this.sim) throw new Error(this.error());
+    // service: the first service() to do, in the same breath: the solid things are then read once instead of twice.
+    constructor(module, pack, service = null) {
+        this.m = module; const { grid: g, start, startIndex, car, equipment } = pack.meta;
+        const lend = (data, use) => { const p = module._malloc(data.byteLength); if (!p) throw new Error('Not enough memory for the physics'); module.HEAPU8.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), p); try { return use(p, data.byteLength); } finally { module._free(p); } };
+        this.sim = module._web_begin(car, equipment); this.check(this.sim);
+        // One section at a time: its copy is freed before the next needs the room. Reading the stage leaves the most room behind, so it goes first.
+        try {
+            ['stage', 'collider', 'heights', 'world'].forEach(name => this.check(lend(pack.section(name), (p, n) => module._web_part(this.sim, PARTS[name], p, n))));
+            this.check(lend(new Float32Array([g.minX, g.minZ, g.cell, g.base, g.step, ...start]), p => module._web_open(this.sim, g.nx, g.nz, p, p + 20, startIndex, +!!service)));
+        } catch (e) { module._web_destroy(this.sim); throw e; }
         this.statePtr = module._web_state(this.sim) >> 2; this.pack = pack; this.car = car;
         const info = module._malloc(24); const known = module._web_field_info(this.sim, info) > 0; // nothing is written for a stage without one
         this.field = known ? [...module.HEAPF32.subarray(info >> 2, (info >> 2) + 6)] : [0, 0, 0, 0, 0, 0]; module._free(info);
@@ -62,6 +76,7 @@ export class Physics {
         // What it was last told to be. log: writes down everything that changes the drive (drive_log.js).
         this.chosen = { service: { conditions: 0 }, gearbox: [0, 7400, 0], direct: false }; this.log = null;
         this.scratch = module._malloc(this.scratchBytes = 4 << 20);
+        if (service) this.service(service);
     }
     // The service menu's choices, applied by rebuilding the car and restarting the run. sheet: setup JSON text, ''
     // for the bare preset, or left out for the stage's own. tyres: compound 0 to 5, -1 the car's kit, or left

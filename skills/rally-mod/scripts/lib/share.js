@@ -1,5 +1,5 @@
 // Puts a mod on the list, from the Mods page and from `rally-mod publish` alike. The files go straight to the store.
-import { checkMod, filesOf, LIMITS } from './format.js';
+import { checkMod, filesOf, LIMITS, refusal } from './format.js';
 import { API } from './register.js';
 async function ask(method, body) {
     let r; try { r = await fetch(API, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The mods server cannot be reached. Try again later.'); }
@@ -8,6 +8,7 @@ async function ask(method, body) {
 // read(path): the bytes of a file, or null. key: what the first publish of this mod gave back. keep(id, key): called before
 // anything is uploaded, so that a broken connection never loses the key.
 export async function share({ manifest, read, key, keep, progress }) {
+    if (refusal(manifest)) throw new Error(refusal(manifest));
     const files = new Map(), report = await checkMod(manifest, async f => { const b = await read(f); if (b) files.set(f, b); return b; }); if (report.bytes > LIMITS.shared) report.errors.push(`The mod is ${Math.ceil(report.bytes / 1048576)} MB. The most is ${LIMITS.shared / 1048576} MB.`);
     if (report.errors.length) throw Object.assign(new Error(report.errors[0]), { report }); progress?.('Asking for a place');
     const begun = await ask('POST', { manifest, key, sizes: Object.fromEntries([...files].map(([f, b]) => [f, b.length])) }); await keep?.(manifest.id, begun.key); let sent = 0;

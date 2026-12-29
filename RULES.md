@@ -2,7 +2,7 @@
 
 A mod stays in the game while all of this is true.
 
-1. **You may share it.** You made it, its makers gave you permission, or its parts are under licences that allow it. `mod.json` says where everything came from.
+1. **You may share it.** You made it, its makers gave you permission, or its parts are under licences that allow it. `mod.json` says where everything came from. For a stage that includes the credit each map licence asks for, which the game shows while it is driven, under Esc, Settings, Privacy and credits. Whoever is heard in pacenotes agreed to it, and no voice imitates a real person.
 2. **Nothing comes from another game.** That includes models, tracks, textures and liveries taken from other people's mods, unless the person who made them agreed.
 3. **No real company's marks without its permission.** Invent your car makers and sponsors.
 4. **It is fit for everyone.** No hate, no sexual content, no attacks on real people.

@@ -10,7 +10,7 @@ const hills = (x, z, s) => noise(x / 900, z / 900, s) * 60 + noise(x / 260, z / 
 const inside = (ring, x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [p, q] = ring[j]; if (b > z !== q > z && x < (p - a) * (z - b) / (q - b) + a) c = !c; } return c; };
 
 // The simulator's own container (tools/stageformat/container.py). BigInt is a whole number, number a decimal one.
-function container(object) {
+export function container(object) {
     const parts = [], enc = new TextEncoder(), head = (tag, n) => { const b = new Uint8Array(5); b[0] = tag; new DataView(b.buffer).setUint32(1, n, true); parts.push(b); };
     const write = v => { if (typeof v === 'string') { const b = enc.encode(v); head(5, b.length); parts.push(b); } else if (v instanceof Float32Array) { head(12, v.length); parts.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); } else { const b = new Uint8Array(9), d = new DataView(b.buffer); if (typeof v === 'bigint') { b[0] = 3; d.setBigInt64(1, v, true); } else { b[0] = 4; d.setFloat64(1, v, true); } parts.push(b); } };
     const keys = Object.keys(object).sort(); head(7, keys.length); for (const k of keys) { write(k); write(object[k]); }

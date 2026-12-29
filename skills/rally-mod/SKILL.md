@@ -1,6 +1,6 @@
 ---
 name: rally-mod
-description: Make, check and publish a mod for the RallySim browser game - a stage from a GPX/KML/GeoJSON route, a car from a .glb model, a livery, or sponsor boards. Use when someone wants to add a car, road, location, livery or advertiser to RallySim, fix a mod that fails its check, or update or take off one they published.
+description: Make, check and publish content for RallySim (worldrallysim.com), a realistic rally simulator in the browser - a stage from a GPX/KML/GeoJSON route, a car from a .glb model, pacenotes (a co-driver's recorded calls), a livery, or sponsor boards. Use when someone wants to drive a road they know in a game, or to add a car, road, location, co-driver, pacenotes, livery or advertiser to RallySim, fix a mod that fails its check, or update or take off one they published.
 ---
 
 # RallySim mods
@@ -13,14 +13,15 @@ Every command below is `node <this skill's folder>/scripts/rally-mod.mjs …`, w
 
 ## 1. Settle what it is and whose it is
 
-One mod does one thing: `stage`, `car`, `livery` or `sponsors`. A car with its own livery is a car.
+One mod does one thing: `stage`, `car`, `pacenotes`, `livery` or `sponsors`. A car with its own livery is a car.
 
 Ask where the material comes from if you were not told. Do not go on with:
 
 - models, tracks, textures or sounds taken out of another game or somebody else's mod, unless its maker agreed;
+- a voice that imitates a real person, or a recording of somebody who has not agreed;
 - a real company's name or logo without its permission. This covers car makers, sponsors and events. Offer invented names instead.
 
-`rights` in `mod.json` is `own`, `permission` or `licensed`, and `sources` has one true line for each thing used. Never guess these. Use the author name the person gives you, not one found on their computer.
+If the person may not share something in the mod, a real maker's car for example, set `"private": true` and leave `rights` out: it plays in their own browser and cannot be published. Otherwise `rights` in `mod.json` is `own`, `permission` or `licensed`, and `sources` has one true line for each thing used. Never guess these. Use the author name the person gives you, not one found on their computer.
 
 `licence` says what others may do with the mod. It is `CC-BY-4.0` unless you add `--licence`: anybody may use and change it if they name the author. Tell the person, and use another if they want one; `--help` lists them.
 
@@ -39,6 +40,7 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 - A real route gets its real hills, houses, woods and lakes. This sends the route's coordinates to AWS Terrain Tiles and OpenStreetMap, so say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody.
 - `--woods` counts only where no real woods were found.
 - `--look mediterranean` is for southern Europe: umbrella pines, olives, scrub, rocks and dry grass instead of northern woods and meadows. Suggest it for a route in Italy, Spain, Greece, Corsica and the like. It can also be added to a finished stage: `"look": "mediterranean"` under `stage` in `mod.json`, then `check` and `publish` with a higher version.
+- **Credits.** The game shows the stage's author, licence and `sources` to whoever drives it, under Esc, Settings, Privacy and credits. That is the credit the map licences require, so every line must be true and complete: what, whose, licence, link. The command adds the lines for AWS Terrain Tiles and OpenStreetMap itself; never remove them. Ask where the route came from and pass it with `--source`, for example `--source "Route recorded by Name"`, or `--source "Route © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright"`. An `aerial` picture or other map data needs a line in its owner's own wording. Do not use anything from Google Maps, Google Earth or another source that does not allow it.
 - It ends with a test drive of the first 20 seconds. Nothing checks the rest but somebody driving it. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route.
 - Run the same command again to change it. What you edited in `mod.json` stays.
 - There are no bridges, tunnels or snow. Where a road crosses itself at another height, one level cuts through the other.
@@ -53,9 +55,9 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 
 | `base` | Wheelbase | Track, hub to hub | Tyre radius | What it is |
 | --- | --- | --- | --- | --- |
-| `fabia` | 2.56 m | 1.56 m | 0.325 m | Rally2, 1.6 turbo, about 290 hp |
-| `yaris` | 2.63 m | 1.60 m | 0.325 m | Rally1, the fastest |
-| `focus` | 2.62 m | 1.55 m | 0.325 m | World Rally Car of 2001, 2.0 turbo |
+| `rally2` | 2.56 m | 1.56 m | 0.325 m | Rally2, 1.6 turbo, about 290 hp |
+| `rally1` | 2.63 m | 1.60 m | 0.325 m | Rally1, the fastest |
+| `wrc` | 2.62 m | 1.55 m | 0.325 m | World Rally Car of 2001, 2.0 turbo |
 
 - Name the wheels `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`, each with its tyre and rim and nothing that must stay still. With none, the game's wheels are used.
 - Materials: "glass" in the name makes a window, "brake" a brake light, and "livery" or "paint" lets others make liveries for the car.
@@ -63,9 +65,27 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 - Aim for under 250,000 triangles with all four wheels counted. The most is 800,000, and 4096 pixels for a texture.
 - Render the car from the front quarter, 16:9, as `preview.jpg` and add `"preview": "preview.jpg"`.
 
+### Pacenotes
+
+A co-driver: a recording of every call. The game works out from the road what to call and when, so there is nothing to write for a stage, and the same mod reads all of them. If the person wants other calls for one stage, say that this is not possible yet.
+
+```sh
+rally-mod pacenotes --words                       # 75 calls: the name of the recording, a tab, what is said in English
+rally-mod pacenotes recordings "Calm Anna" --author "Name" --source "Spoken by <program and voice>, <licence>, <link>"
+```
+
+- Settle the voice first: who it sounds like, how it speaks, which language. For another language translate the calls the way its co-drivers say them, short, and show the person the list before you record it. The file names stay as they are.
+- Make one file for each call: 16-bit WAV, all with the same rate, 24,000 samples a second is plenty. `hp_left.wav` is enough; `hp_left1.wav` and `hp_left2.wav` are two takes, read in turn. After a number the take needs a line: `100_1.wav`. `ffmpeg -i in.mp3 -ar 24000 -ac 1 -c:a pcm_s16le out.wav` turns anything into one.
+- With a speech program, the terms of the program and of the voice must both allow sharing the result. Kokoro and Qwen3-TTS (Apache 2.0) run on the person's own computer; Piper's voices each have their own licence. The voices that come with macOS are for personal use only. Say each call alone, brisk and clear, under about a second.
+- With the person's own voice, give them the list and have them record a file for each call, or one long recording that you cut at the pauses.
+- All 20 corners are required. Another call without a recording is left out when the notes are read, and the check says which. `crash_oops1.wav`, or any other name after `crash_`, is said after a crash and may be left out.
+- The command cuts the silence, evens the loudness and writes `voice.wav` and `words.json`. Run it again to change them.
+- `--source` says whose voice it is or what made it. Add a 16:9 `preview.jpg` and `"preview": "preview.jpg"` if you can make one.
+- To hear it, the person adds the folder on the **Mods** page and presses **Drive with this co-driver**. Later it is under Settings, Sound, Voice.
+
 ### Livery
 
-`rally-mod new livery "Midnight" --author "Name"`, then paint over its `livery.jpg`, which starts as the Skarvane's own sheet. Keep the layout and size. `livery.for` is `skarvane`, `yaris` or the id of a car mod. For a car mod, start from its own sheet.
+`rally-mod new livery "Midnight" --author "Name"`, then paint over its `livery.jpg`, which starts as the Skarvane's own sheet. Keep the layout and size. `livery.for` is `skarvane` or the id of a car mod. The sheets of the game's own cars (`rally2`, `rally1`, `wrc`) are not handed out. For a car mod, start from its own sheet.
 
 ### Sponsor boards
 
@@ -75,7 +95,7 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 
 `rally-mod check <folder>` must end with "Ready to share." Fix every ✗. Read each ! and say which ones you leave.
 
-The check cannot see whether it looks right. Ask the person to open the game's **Mods** page, choose **Open a folder**, pick the folder and drive. For a car, ask about wheels in the arches, the direction it faces, and the glass. If they would rather not, go on, and say that nobody has driven it.
+The check cannot see whether it looks right. Ask the person to choose **Mods**, then **All mods** in the game's main menu, choose **Open a folder**, pick the folder and drive. For a car, ask about wheels in the arches, the direction it faces, and the glass. For pacenotes, ask whether every call is clear over the engine. If they would rather not, go on, and say that nobody has driven it.
 
 ## 4. Publish
 

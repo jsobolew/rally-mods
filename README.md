@@ -1,10 +1,12 @@
 # RallySim mods
 
-Cars, stages, liveries and sponsor boards made by the people who play RallySim. This repository is the guide and the tools. The mods themselves are stored by the game.
+[RallySim](https://worldrallysim.com) is a realistic rally simulator that runs in the browser, with tyre physics calculated 1,000 times a second. This repository lets you, or your AI agent, add to it: a GPX route becomes a stage, a glTF model becomes a car, a folder of recordings becomes a co-driver who reads the pacenotes.
+
+Stages, cars, pacenotes, liveries and sponsor boards made by the people who play RallySim. This repository is the guide and the tools. The mods themselves are stored by the game.
 
 ## Play one
 
-In the game press Esc and choose **Mods**.
+In the game's main menu choose **Mods**, then **All mods**. RallySim is in early access and asks for a pass; without one, [join the waitlist](https://rally-sim.vercel.app/). Making, checking and publishing mods needs no pass.
 
 ## Make one
 
@@ -12,7 +14,13 @@ Let an AI agent do it. Tell yours:
 
 > Get the RallySim mod skill from https://github.com/jsobolew/rally-mods (skills/rally-mod), read its SKILL.md and follow it. Make me a stage from this GPX file.
 
-[`skills/rally-mod`](skills/rally-mod) is a skill for Claude Code, Codex and other agents that read skills. Copy the folder to where yours keeps them, for Claude Code:
+[`skills/rally-mod`](skills/rally-mod) is a skill for Claude Code, Codex and other agents that read skills. Install it with one command:
+
+```sh
+npx skills add jsobolew/rally-mods --skill rally-mod
+```
+
+Or copy the folder to where yours keeps them, for Claude Code:
 
 ```sh
 git clone --depth 1 https://github.com/jsobolew/rally-mods && mkdir -p ~/.claude/skills && cp -R rally-mods/skills/rally-mod ~/.claude/skills/
@@ -26,6 +34,7 @@ By hand, the same commands work on their own with Node 20:
 npx github:jsobolew/rally-mods stage route.gpx "Forest Loop"
 npx github:jsobolew/rally-mods stage --invent 7 --km 2 "Copper Hollow"
 npx github:jsobolew/rally-mods new car "Morav Kestrel"
+npx github:jsobolew/rally-mods pacenotes recordings "Calm Anna" --source "Read by me"
 npx github:jsobolew/rally-mods check morav-kestrel
 npx github:jsobolew/rally-mods publish morav-kestrel
 ```
@@ -62,18 +71,34 @@ To try a mod before that, choose **Open a folder** on the Mods page. It also pla
   "rights": "own",
   "sources": ["Model and livery made by me in Blender"],
   "preview": "preview.jpg",
-  "car": { "model": "car.glb", "base": "fabia" }
+  "car": { "model": "car.glb", "base": "rally2" }
 }
 ```
 
-`rights` is `own`, `permission` or `licensed`. The last line depends on `type`:
+`rights` is `own`, `permission` or `licensed`. A mod with something in it that you may not share, such as a model of a real car, takes `"private": true` instead: it plays in your own browser and cannot be published. The last line depends on `type`:
 
 | Type | Its line | Notes |
 | --- | --- | --- |
-| `car` | `"car": { "model": "car.glb", "base": "fabia", "setup": "setup.json" }` | `base` is `fabia`, `yaris` or `focus`: whose engine, gears and sound it uses. `setup` may be left out. |
-| `livery` | `"livery": { "for": "skarvane", "image": "livery.jpg" }` | `for` is `skarvane`, `yaris` or the id of a car mod. |
+| `car` | `"car": { "model": "car.glb", "base": "rally2", "setup": "setup.json" }` | `base` is `rally2`, `rally1` or `wrc`: whose engine, gears and sound it uses. `setup` may be left out. |
+| `pacenotes` | `"pacenotes": { "voice": "voice.wav", "words": "words.json" }` | Made by `rally-mod pacenotes` from one WAV recording for each call; `--words` lists them. `voice` is 16-bit mono, 40 MB at most. `words` says where each call is: `{ "hp_left": [[0, 16531]] }`, first sample and number of samples, one pair a take. |
+| `livery` | `"livery": { "for": "skarvane", "image": "livery.jpg" }` | `for` is `skarvane` or the id of a car mod. |
 | `sponsors` | `"sponsors": { "boards": ["a.png", "b.png"], "event": "Harvest Rally" }` | Boards are 1296 × 360 pixels. `event` may be left out. |
 | `stage` | `"stage": { "pack": ["stage.pack.gz"], "sky": "baranowo" }` | Made by `rally-mod stage`. A big stage comes in parts, listed in order. `aerial` can name a picture from above. `"look": "mediterranean"` grows umbrella pines, olives, scrub, rocks and dry grass instead of northern woods. |
+
+## Credits of a stage
+
+Most free map data must be credited where people can see it. The game does that for you: whoever drives your stage finds under Esc, Settings, Privacy and credits its author, its licence and every line of `sources`. Write them to be read there, one line for each thing used: what it is, whose it is, its licence and a link.
+
+`rally-mod stage` adds the lines for the hills, houses, woods and lakes it fetches. Leave those in. Add your own for the route and anything else, in the words its owner asks for:
+
+| You used | Write |
+| --- | --- |
+| A route you drew or recorded | `Route recorded by me` |
+| A route or anything else from OpenStreetMap | `Route © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright` |
+| CC BY data | `Aerial photo: National Land Survey of Finland, Orthophotos, 11/2026, changed. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/` |
+| French IGN data | `Source: IGN, BD ORTHO®, 11/2026. Licence Ouverte 2.0, https://www.data.gouv.fr/datasets/bd-ortho-r` |
+
+A line has at most 300 characters and there can be 40. Google Maps, Google Earth and similar services do not allow their maps and pictures to be used in a game, credited or not.
 
 ## A car model
 

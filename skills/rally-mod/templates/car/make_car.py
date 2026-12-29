@@ -2,7 +2,7 @@
 
     blender --background --python make_car.py        (or: python make_car.py, with bpy installed)
 
-Writes car.glb beside this file. Metres, nose along -Y, left is +X. Wheels sit where the Fabia has them.
+Writes car.glb beside this file. Metres, nose along -Y, left is +X. Wheels sit where the Rally2 has them.
 """
 import math
 import os

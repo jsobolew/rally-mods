@@ -19,12 +19,35 @@ export class RoadSpace {
     out(x, z) {
         let inside = 0, near = FAR; this.level = null; // the road's height at the nearest edge
         for (const id of this.cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) ?? []) {
-            const q = this.quads[id]; let sign = 0, within = true;
-            for (let i = 0; i < 8; i += 2) { const n = (i + 2) % 8, c = (q[n] - q[i]) * (z - q[i + 1]) - (q[n + 1] - q[i + 1]) * (x - q[i]); if (c) { if (sign && c * sign < 0) within = false; sign ||= c; } }
+            const q = this.quads[id], within = inQuad(q, x, z);
             const left = segment(x, z, q[0], q[1], q[6], q[7]), right = segment(x, z, q[2], q[3], q[4], q[5]), side = Math.min(left, right);
             if (within) inside = Math.max(inside, side); const d = within ? 0 : Math.min(side, segment(x, z, q[0], q[1], q[2], q[3]), segment(x, z, q[4], q[5], q[6], q[7])); if (d < near || within) { near = d; this.level = q[8]; }
         }
         return inside ? -inside : near;
+    }
+    // For the ground's own triangles, which run on under the road: 4 at the edge, more on the road, less beside it, and 0
+    // from four metres away. Straight between two corners, so the line where it is 4 is the edge itself.
+    margins(pos) {
+        // Most of the ground is nowhere near: one look at each cell under it is enough to know.
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i]); x1 = Math.max(x1, pos[i]); z0 = Math.min(z0, pos[i + 2]); z1 = Math.max(z1, pos[i + 2]); }
+        const near = new Float32Array(pos.length / 3), S = 6, R = 4, fine = this.fine ??= this.sort(S, R); let any = false;
+        for (let a = Math.floor(x0 / S); a <= Math.floor(x1 / S) && !any; a++) for (let b = Math.floor(z0 / S); b <= Math.floor(z1 / S); b++) if (fine.has(a * 65536 + b)) { any = true; break; }
+        if (!any) return null;
+        for (let i = 0; i < near.length; i++) {
+            const x = pos[i * 3], z = pos[i * 3 + 2], list = fine.get(Math.floor(x / S) * 65536 + Math.floor(z / S)); if (!list) continue; let on = 0, off = R;
+            for (const id of list) {
+                const q = this.quads[id], side = Math.min(segment(x, z, q[0], q[1], q[6], q[7]), segment(x, z, q[2], q[3], q[4], q[5]));
+                if (inQuad(q, x, z)) on = Math.max(on, side); else off = Math.min(off, side);
+            }
+            near[i] = R + (on ? Math.min(on, R) : -off);
+        }
+        return near;
+    }
+    sort(size, reach) {
+        const cells = new Map(); this.quads.forEach((q, id) => {
+            const x0 = Math.floor((Math.min(q[0], q[2], q[4], q[6]) - reach) / size), x1 = Math.floor((Math.max(q[0], q[2], q[4], q[6]) + reach) / size), z0 = Math.floor((Math.min(q[1], q[3], q[5], q[7]) - reach) / size), z1 = Math.floor((Math.max(q[1], q[3], q[5], q[7]) + reach) / size);
+            for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) { const k = a * 65536 + b; (cells.get(k) ?? cells.set(k, []).get(k)).push(id); }
+        }); return cells;
     }
     // The nearest place at least `room` metres off the road, or null when that is further than `most` away.
     clear(x, z, room, most = 3) {
@@ -37,4 +60,8 @@ export class RoadSpace {
         return null;
     }
 }
+// In either of the two triangles a piece is drawn with. In a tight bend the road's inner edge runs backwards and the piece is
+// folded, so its four sides say nothing about what is inside.
+const inTriangle = (x, z, ax, az, bx, bz, cx, cz) => { const p = (bx - ax) * (z - az) - (bz - az) * (x - ax), q = (cx - bx) * (z - bz) - (cz - bz) * (x - bx), r = (ax - cx) * (z - cz) - (az - cz) * (x - cx); return p >= 0 && q >= 0 && r >= 0 || p <= 0 && q <= 0 && r <= 0; };
+const inQuad = (q, x, z) => inTriangle(x, z, q[0], q[1], q[2], q[3], q[6], q[7]) || inTriangle(x, z, q[2], q[3], q[4], q[5], q[6], q[7]);
 function segment(x, z, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); }

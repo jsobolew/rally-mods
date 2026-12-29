@@ -2,6 +2,8 @@
   "name": "rally-mods",
   "version": "1.0.0",
   "description": "The guide to RallySim mods, and the skill that makes and publishes them",
+  "homepage": "https://worldrallysim.com/make.html",
+  "keywords": ["rally", "racing", "simulator", "browser-game", "gpx", "agent-skills", "mods"],
   "type": "module",
   "bin": { "rally-mod": "skills/rally-mod/scripts/rally-mod.mjs" },
   "engines": { "node": ">=20" }
