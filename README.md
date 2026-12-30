@@ -6,7 +6,7 @@ Stages, cars, pacenotes, liveries and sponsor boards made by the people who play
 
 ## Play one
 
-In the game's main menu choose **Mods**, then **All mods**. RallySim is in early access and asks for a pass; without one, [join the waitlist](https://rally-sim.vercel.app/). Making, checking and publishing mods needs no pass.
+In the game's main menu choose **Mods**: every mod is there, ready to pick and drive. The game is free, at [worldrallysim.com/play](https://worldrallysim.com/play), and needs no account.
 
 ## Make one
 
@@ -44,14 +44,16 @@ npx github:jsobolew/rally-mods publish morav-kestrel
 ## Put yours in the game
 
 - With the command: `npx github:jsobolew/rally-mods publish <folder>`.
-- Or in the game: **Mods**, **Share**, choose the folder, **Publish**.
+- Or in the game: **Mods**, **Share**, choose the folder, tick **Make it public** if everybody should see it, and upload.
 
-It is checked and on everybody's Mods page at once. You need no account and no repository, and nobody has to approve it. By publishing you say that it keeps to the [rules](RULES.md).
+It is checked and there at once. You need no account and no repository, and nobody has to approve it. By publishing you say that it keeps to the [rules](RULES.md).
 
 The first time you get a key, kept in `~/.rally-mods/keys.json`, or in the browser if you published from the game. Only that key can change the mod or take it off, so keep a copy.
 
 - **A new version:** raise `version` in `mod.json` and publish again.
-- **Take it off:** `npx github:jsobolew/rally-mods remove <id>`, or **Take off** under **Share** in the game.
+- **Who can see it:** a public mod is in everybody's menu. One that is not public is on no list, and only people with its link can play it. Upload it that way with `publish --not-public`, or change it later with `hide <id>` and `show <id>`, or with the tick under **Share** in the game. Copies people already have keep working.
+- **Delete it:** `npx github:jsobolew/rally-mods remove <id>`, or **Delete** under **Share** in the game.
+- **Votes:** people who have driven with a public mod can say whether they like it, and the menu shows how many do.
 - **Limits:** 60 MB a mod, 10 uploads a day.
 
 To try a mod before that, choose **Open a folder** on the Mods page. It also plays mods from any public GitHub, GitLab or Codeberg repository whose address you paste.

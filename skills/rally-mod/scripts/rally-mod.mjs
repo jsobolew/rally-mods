@@ -7,9 +7,9 @@ import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { CALLS, checkManifest, checkMod, filesOf, LICENCES, LIMITS, LOOKS, refusal, RIGHTS, SKIES, TYPES } from './lib/format.js';
 import { addressOf, parseAddress, readFile as fetchFile, readManifest, resolve } from './lib/source.js';
-import { refreshRegister } from './lib/register.js';
+import { linkOf, refreshRegister } from './lib/register.js';
 import { manifestOf, scaffold, slug } from './lib/scaffold.js';
-import { share, unshare } from './lib/share.js';
+import { share, unshare, visibility } from './lib/share.js';
 import { packVoice } from './lib/bank.js';
 
 const HELP = `rally-mod new <car|livery|sponsors> "Name"      starts a mod from a working template
@@ -19,10 +19,15 @@ rally-mod pacenotes <recordings> "Name"          makes a co-driver from a folder
 rally-mod pacenotes --words                     lists the calls: the name of the recording, and what is said in English
 rally-mod check [folder or address]             says what is wrong, if anything
 rally-mod publish [folder]                      checks it and puts it in the game for everybody; again with a higher version to update it
+rally-mod hide <id>                             takes your own mod off the list: only people with its link can play it
+rally-mod show <id>                             puts it on the list again, for everybody
 rally-mod remove <id>                           takes your own mod off and deletes its files
-rally-mod list                                  the mods in the game now
+rally-mod list                                  the mods in the game now, and who can see yours
 
-For publish and remove:
+For publish:
+  --not-public              uploads it without putting it on the list: only people with its link can play it
+
+For publish, hide, show and remove:
   --key <key>               the mod's key, when it was published from another computer or from the game
 
 For new, stage and pacenotes:
@@ -38,7 +43,7 @@ For stage:
   --sky ${Object.keys(SKIES).join('|')}
   --look ${Object.keys(LOOKS).join('|')}      what grows beside the road (default: northern fields and woods)
   --plain                   do not fetch the real hills, houses, woods and lakes`;
-const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, look: text, plain: { type: 'boolean' }, words: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
+const text = { type: 'string' }, { values: o, positionals: [command, ...args] } = (() => { try { return parseArgs({ allowPositionals: true, options: { out: text, author: text, description: text, version: text, licence: text, rights: text, source: { ...text, multiple: true }, surface: text, width: text, woods: text, sky: text, look: text, plain: { type: 'boolean' }, 'not-public': { type: 'boolean' }, words: { type: 'boolean' }, invent: text, km: text, key: text, help: { type: 'boolean', short: 'h' } } }); } catch (e) { console.error(`${e.message}\n\n${HELP}`); process.exit(2); } })();
 const say = (mark, list) => list.forEach(t => console.log(`  ${mark} ${t}`)), folder = async path => { try { return (await stat(path)).isDirectory(); } catch { return false; } }, here = path => relative(process.cwd(), path) || '.';
 const manifestIn = async top => { const b = await readFile(join(top, 'mod.json'), 'utf8').catch(() => null); if (b === null) return null; try { return JSON.parse(b.replace(/^\ufeff/, '')); } catch (e) { throw new Error(`mod.json is not valid JSON: ${e.message}`); } };
 const describe = (m, r) => { console.log(`${m.name ?? 'This mod'}, ${TYPES[m.type]?.toLowerCase() ?? 'unknown kind'}, ${filesOf(m).length} files, ${(r.bytes / 1048576).toFixed(1)} MB`); if (Object.keys(r.facts).length) console.log(`  ${Object.entries(r.facts).map(([k, v]) => `${k} ${v}`).join(', ')}`); say('✗', r.errors); say('!', r.warnings); if (r.errors.length) { console.log(`\n${r.errors.length} to fix.`); process.exitCode = 1; } return !r.errors.length; };
@@ -97,9 +102,12 @@ const KEYS = join(homedir(), '.rally-mods', 'keys.json'), keys = async () => { c
 const keep = async (id, key) => { const all = await keys(); if (all[id] === key) return; await mkdir(dirname(KEYS), { recursive: true, mode: 0o700 }); await writeFile(KEYS, `${JSON.stringify({ ...all, [id]: key }, null, 2)}\n`, { mode: 0o600 }); };
 async function publish(where = '.') {
     const { m, read } = await opened(where), known = await keys(); if (!describe(m, await checkMod(m, read))) return; let last = '';
-    const { entry } = await share({ manifest: m, read, key: o.key ?? known[m.id], keep, progress: t => { if (t !== last) console.log(last = t); } });
-    console.log(`\nPublished: ${entry.name} ${entry.version}, id ${entry.id}. It is on the Mods page of the game now.\nIts key is in ${KEYS}. Keep that file: nobody can change this mod or take it off without it.`);
+    const got = await share({ manifest: m, read, key: o.key ?? known[m.id], open: o['not-public'] ? false : undefined, keep, progress: t => { if (t !== last) console.log(last = t); } });
+    const { entry } = got; console.log(`\n${got.public ? 'Published' : 'Uploaded'}: ${entry.name} ${entry.version}, id ${entry.id}.\n${seen(entry.id, got)}\nIts key is in ${KEYS}. Keep that file: nobody can change this mod or take it off without it.`);
 }
+const seen = (id, state) => state.public ? `PUBLIC: everybody sees it in the game's menu. Its link: ${linkOf(id)}` : `NOT PUBLIC: only people with this link can play it: ${linkOf(id, state)}\nrally-mod show ${id} makes it public.`;
+async function turn(id, open) { if (!id) throw new Error(`Say which: rally-mod ${open ? 'show' : 'hide'} <id>`); const key = o.key ?? (await keys())[id]; if (!key) throw new Error(`There is no key for "${id}" in ${KEYS}. Only whoever published it can change who sees it.`); const state = await visibility(id, key, open); console.log(seen(id, state)); if (!open) console.log('Copies people already have keep working.'); }
 async function remove(id) { if (!id) throw new Error('Say which: rally-mod remove <id>'); const key = o.key ?? (await keys())[id]; if (!key) throw new Error(`There is no key for "${id}" in ${KEYS}. Only whoever published it can take it off.`); await unshare(id, key); console.log(`${id} is off the list and its files are deleted. The id stays yours.`); }
-async function showList() { const { mods } = await refreshRegister(), mine = await keys(); for (const m of mods) console.log(`${m.id}  ${m.version}  ${TYPES[m.type]}  ${m.name}, by ${m.author}${mine[m.id] ? '  (yours)' : ''}`); if (!mods.length) console.log('There are no mods yet.'); }
-try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'pacenotes') await pacenotes(...args); else if (command === 'publish') await publish(args[0]); else if (command === 'remove') await remove(args[0]); else if (command === 'list') await showList(); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.report?.errors?.length > 1 ? e.report.errors.join('\n') : e.message); process.exitCode = 1; }
+async function showList() { const { mods } = await refreshRegister(), mine = await keys(); for (const m of mods) console.log(`${m.id}  ${m.version}  ${TYPES[m.type]}  ${m.name}, by ${m.author}${mine[m.id] ? '  (yours, public)' : ''}`); if (!mods.length) console.log('There are no mods yet.');
+    for (const id of Object.keys(mine).filter(id => !mods.some(m => m.id === id))) { const s = await visibility(id, mine[id]).catch(() => null); if (s && !s.public) console.log(`${id}  ${s.entry.version}  ${TYPES[s.entry.type]}  ${s.entry.name}  (yours, NOT PUBLIC)  ${linkOf(id, s)}`); } }
+try { if (o.help || !command) console.log(HELP); else if (command === 'check') await check(args[0]); else if (command === 'new') await start(...args); else if (command === 'stage') await stage(...args); else if (command === 'pacenotes') await pacenotes(...args); else if (command === 'publish') await publish(args[0]); else if (command === 'hide' || command === 'show') await turn(args[0], command === 'show'); else if (command === 'remove') await remove(args[0]); else if (command === 'list') await showList(); else { console.error(HELP); process.exitCode = 2; } } catch (e) { console.error(e.report?.errors?.length > 1 ? e.report.errors.join('\n') : e.message); process.exitCode = 1; }

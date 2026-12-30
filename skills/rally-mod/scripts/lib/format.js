@@ -1,4 +1,4 @@
-// What a mod is, and the one checker behind the Mods page, `rally-mod` and the register's own test.
+// What a mod is, and the one checker behind the Mods tab, `rally-mod` and the register's own test.
 // Plain JavaScript with no imports, so it runs in a browser and in Node alike. A mod is data: nothing in it is ever run.
 export const FORMAT = 1;
 export const TYPES = { car: 'Car', livery: 'Livery', sponsors: 'Sponsors', stage: 'Stage', pacenotes: 'Pacenotes' };

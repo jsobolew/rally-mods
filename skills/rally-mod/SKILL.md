@@ -95,11 +95,11 @@ rally-mod pacenotes recordings "Calm Anna" --author "Name" --source "Spoken by <
 
 `rally-mod check <folder>` must end with "Ready to share." Fix every ✗. Read each ! and say which ones you leave.
 
-The check cannot see whether it looks right. Ask the person to choose **Mods**, then **All mods** in the game's main menu, choose **Open a folder**, pick the folder and drive. For a car, ask about wheels in the arches, the direction it faces, and the glass. For pacenotes, ask whether every call is clear over the engine. If they would rather not, go on, and say that nobody has driven it.
+The check cannot see whether it looks right. Ask the person to choose **Mods**, then **Open a folder** in the game's main menu, pick the folder and drive. For a car, ask about wheels in the arches, the direction it faces, and the glass. For pacenotes, ask whether every call is clear over the engine. If they would rather not, go on, and say that nobody has driven it.
 
 ## 4. Publish
 
-Ask first, unless they have already told you to publish. Either way tell them what it means. Publishing makes the mod public, with the author name in `mod.json`, and anybody can download its files under its licence. Say that by publishing they confirm that:
+Ask first, unless they have already told you to publish. Ask who should see it: everybody, or only people with its link. Either way tell them what it means. A public mod is in everybody's menu, with the author name in `mod.json`, and anybody can download its files under its licence. One that is not public is on no list, but whoever gets the link can play it and pass it on. Say that by publishing they confirm that:
 
 - they may share everything in it;
 - nothing in it comes from another game;
@@ -108,12 +108,14 @@ Ask first, unless they have already told you to publish. Either way tell them wh
 The rules: https://github.com/jsobolew/rally-mods/blob/main/RULES.md. When they agree:
 
 ```sh
-rally-mod publish <folder>
+rally-mod publish <folder>                 # for everybody
+rally-mod publish <folder> --not-public    # only for people with its link
 ```
 
-It checks the mod, uploads it, has the server check it again and lists it. It worked only if it ends with "Published:". Then tell the person:
+It checks the mod, uploads it and has the server check it again. It worked only if it ends with "Published:" or "Uploaded:". The line after that says PUBLIC or NOT PUBLIC. Then tell the person:
 
-- the mod is on the game's **Mods** page now, for everybody;
+- whether the mod is public or not, in those words, and its link;
+- that they can change it: `rally-mod hide <id>` takes it off the list and `rally-mod show <id>` puts it back. In the game it is the tick under **Mods**, **Share**, once they have added the mod there with its key;
 - its **key** is in `~/.rally-mods/keys.json`. Only that key can update the mod or take it off. There is no other proof that the mod is theirs and nobody can send it again, so they should keep a copy. Do not print the key, commit it or put it in the mod.
 
 If it is refused:
@@ -129,8 +131,8 @@ If it is refused:
 
 ## Update one, or take it off
 
-Change the files or the texts in `mod.json`, such as `description`, raise `version` there, check, and run `rally-mod publish <folder>` again. Never change `id`: that would be a second mod.
+Change the files or the texts in `mod.json`, such as `description`, raise `version` there, check, and run `rally-mod publish <folder>` again. It stays public or not public, as it was. Never change `id`: that would be a second mod.
 
 `rally-mod remove <id>` takes it off and deletes its files from the server. Copies people already have keep working. Ask before you run it, unless they asked for it. The id stays theirs: keep the key, and `publish` puts the mod back, with any version.
 
-`rally-mod list` shows what is in the game, and which of those have their key on this computer.
+`rally-mod list` shows what is in the game, and the mods whose key is on this computer, public or not.
