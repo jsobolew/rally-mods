@@ -60,6 +60,14 @@ export class RoadSpace {
         return null;
     }
 }
+// A footprint that overlaps the road (its survey and the road's differ by a metre or two) steps back as a whole.
+export function offTheRoad(pts, space) {
+    for (let pass = 0; pass < 4; pass++) {
+        let worst = pass ? .5 : -1, // less than that only meets the ragged edge, and its wall is solid there
+             at = null; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(p.distanceTo(q))); for (let k = 0; k < n; k++) { const x = p.x + (q.x - p.x) * k / n, z = p.y + (q.y - p.y) * k / n, d = space.out(x, z); if (d < worst) { worst = d; at = [x, z]; } } });
+        const to = at && space.clear(at[0], at[1], .55, 5); if (!to) return; for (const p of pts) { p.x += to[0] - at[0]; p.y += to[1] - at[1]; }
+    }
+}
 // In either of the two triangles a piece is drawn with. In a tight bend the road's inner edge runs backwards and the piece is
 // folded, so its four sides say nothing about what is inside.
 const inTriangle = (x, z, ax, az, bx, bz, cx, cz) => { const p = (bx - ax) * (z - az) - (bz - az) * (x - ax), q = (cx - bx) * (z - bz) - (cz - bz) * (x - bx), r = (ax - cx) * (z - cz) - (az - cz) * (x - cx); return p >= 0 && q >= 0 && r >= 0 || p <= 0 && q <= 0 && r <= 0; };

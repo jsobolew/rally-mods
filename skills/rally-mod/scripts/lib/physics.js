@@ -61,11 +61,12 @@ export class Physics {
     // service: the first service() to do, in the same breath: the solid things are then read once instead of twice.
     constructor(module, pack, service = null) {
         this.m = module; const { grid: g, start, startIndex, car, equipment } = pack.meta;
-        const lend = (data, use) => { const p = module._malloc(data.byteLength); if (!p) throw new Error('Not enough memory for the physics'); module.HEAPU8.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), p); try { return use(p, data.byteLength); } finally { module._free(p); } };
+        const lend = (data, use, more = null) => { const size = data.byteLength + (more?.length ?? 0), p = module._malloc(size); if (!p) throw new Error('Not enough memory for the physics'); module.HEAPU8.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), p); if (more) module.HEAPU8.set(more, p + data.byteLength); try { return use(p, size); } finally { module._free(p); } };
         this.sim = module._web_begin(car, equipment); this.check(this.sim);
         // One section at a time: its copy is freed before the next needs the room. Reading the stage leaves the most room behind, so it goes first.
         try {
-            ['stage', 'collider', 'heights', 'world'].forEach(name => this.check(lend(pack.section(name), (p, n) => module._web_part(this.sim, PARTS[name], p, n))));
+            // pack.paved: one more part for the collider (solid_paving.js), whose number of parts is at its ninth byte.
+            ['stage', 'collider', 'heights', 'world'].forEach(name => { const more = name === 'collider' ? pack.paved : null; this.check(lend(pack.section(name), (p, n) => { if (more) { const head = new DataView(module.HEAPU8.buffer, p + 9, 4); head.setInt32(0, head.getInt32(0, true) + 1, true); } return module._web_part(this.sim, PARTS[name], p, n); }, more)); });
             this.check(lend(new Float32Array([g.minX, g.minZ, g.cell, g.base, g.step, ...start]), p => module._web_open(this.sim, g.nx, g.nz, p, p + 20, startIndex, +!!service)));
         } catch (e) { module._web_destroy(this.sim); throw e; }
         this.statePtr = module._web_state(this.sim) >> 2; this.pack = pack; this.car = car;

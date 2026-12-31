@@ -1,6 +1,6 @@
 ---
 name: rally-mod
-description: Make, check and publish content for RallySim (worldrallysim.com), a realistic rally simulator in the browser - a stage from a GPX/KML/GeoJSON route, a car from a .glb model, pacenotes (a co-driver's recorded calls), a livery, or sponsor boards. Use when someone wants to drive a road they know in a game, or to add a car, road, location, co-driver, pacenotes, livery or advertiser to RallySim, fix a mod that fails its check, or update or take off one they published.
+description: Make, check and publish content for RallySim (worldrallysim.com), a realistic rally simulator in the browser - a stage of a real or invented road, with real terrain, houses, woods and landmarks, a car from a .glb model, pacenotes (a co-driver's recorded calls), a livery, or sponsor boards. Use when someone wants to drive a road they know in a game, or to add a car, road, location, co-driver, pacenotes, livery or advertiser to RallySim, fix a mod that fails its check, or update or take off one they published.
 ---
 
 # RallySim mods
@@ -9,7 +9,7 @@ A mod is a folder with `mod.json` and the files it names. It is only data: the g
 
 The whole job is: settle whose it is, make it, check it, let the person drive it, ask, publish.
 
-Every command below is `node <this skill's folder>/scripts/rally-mod.mjs …`, written `rally-mod`. It needs Node 20 or newer and nothing to install. `rally-mod --help` lists the options.
+Every command below is `node <this skill's folder>/scripts/rally-mod.mjs …`, written `rally-mod`. It needs Node 20 or newer and nothing to install; `look` needs Node 22 and Chrome. `rally-mod --help` lists the options.
 
 ## 1. Settle what it is and whose it is
 
@@ -29,20 +29,50 @@ If the person may not share something in the mod, a real maker's car for example
 
 ### Stage
 
+A stage people want to drive looks like a place, not like a line through a field. The command fetches the real place, and that is the start. The rest is your work: **look at the pictures, find the dullest stretch, make it better, look again.** Do not stop at the first build.
+
+**1. Know the place.** Find out what somebody driving there would see: villages, landmarks, what grows, what the houses are built of. If you have no route file, [references/data.md](references/data.md) tells how to get a real road from OpenStreetMap, and which open services to ask for more. Never make up the coordinates of a real road.
+
+**2. Build it.**
+
 ```sh
-rally-mod stage route.gpx "Forest Loop" --author "Name" --surface gravel --width 5.5
+rally-mod stage route.gpx "Forest Loop" --author "Name" --surface gravel --width 5.5 --source "Route recorded by Name"
 rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 ```
 
-- `templates/stage/route.gpx` in this skill is a road to try it with, using `--plain`.
-- The route is 0.5 to 30 km long and is driven in the order it is drawn. Any map or running app exports one. If you have only a description of a road, ask for a file: do not make up coordinates for a real road.
-- `--invent` makes up a road: any number from 1 to 9999, each a different one, `--km` long (4.5 if you leave it out). Its bends cannot be asked for, so make a few with `--out`, compare their `preview.png` and keep one. For an invented road of a certain shape you may also write the GPX file yourself; add `--plain`, so that no real place's hills and houses end up in it.
-- A real route gets its real hills, houses, woods and lakes. This sends the route's coordinates to AWS Terrain Tiles and OpenStreetMap, so say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody.
-- `--woods` counts only where no real woods were found.
-- `--look mediterranean` is for southern Europe: umbrella pines, olives, scrub, rocks and dry grass instead of northern woods and meadows. Suggest it for a route in Italy, Spain, Greece, Corsica and the like. It can also be added to a finished stage: `"look": "mediterranean"` under `stage` in `mod.json`, then `check` and `publish` with a higher version.
-- **Credits.** The game shows the stage's author, licence and `sources` to whoever drives it, under Esc, Settings, Privacy and credits. That is the credit the map licences require, so every line must be true and complete: what, whose, licence, link. The command adds the lines for AWS Terrain Tiles and OpenStreetMap itself; never remove them. Ask where the route came from and pass it with `--source`, for example `--source "Route recorded by Name"`, or `--source "Route © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright"`. An `aerial` picture or other map data needs a line in its owner's own wording. Do not use anything from Google Maps, Google Earth or another source that does not allow it.
-- It ends with a test drive of the first 20 seconds. Nothing checks the rest but somebody driving it. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route.
-- Run the same command again to change it. What you edited in `mod.json` stays.
+- The route is a GPX, KML or GeoJSON file, 0.5 to 30 km long, driven in the order it is drawn. `templates/stage/route.gpx` in this skill is one to try, with `--plain`.
+- It fetches lidar heights, a photograph from above, land cover, single trees and the map, and makes hills, houses, gardens, pavements, side roads, crops, woods, fences, lamps, signs, parked cars and spectators from them. It takes about half a minute. For this the coordinates of the road go to the public map services in [references/data.md](references/data.md). Say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody, and looks plain.
+- `--look mediterranean` has umbrella pines, olives, scrub, rocks and dry grass. It is chosen by itself for southern Europe; `--look northern` refuses it.
+- `--surface` and `--width` should be the real road's. A narrower road drives better than a wide one.
+- `--invent` makes up a road, a different one for each number from 1 to 9999. Make a few with `--out`, compare them and keep one. For an invented road of a certain shape write the GPX yourself and add `--plain`. An invented place has nothing to fetch, so it needs the most of steps 3 to 5.
+
+**3. Look.** `rally-mod look <folder>` photographs the stage in the game, from eight places along the road, into `pictures/`. It needs Chrome and Node 22 and uploads nothing. **Open every picture.** `--at 1.2,3.45` chooses places in kilometres, `--views road,left,right,over` the direction. Judge each as a player would:
+
+- Is there something to remember in it, or only grass and road?
+- Does it look like the real place? Compare with `aerial.jpg` and with photographs of it.
+- Is anything wrong: floating, half buried, hidden in a tree, too big, facing the wrong way?
+- Can one tell this kilometre from the last one?
+
+The build also lists the stretches with hardly anything beside the road. Start with those.
+
+**4. Make it better.** Write `scene.json` in the stage's folder and run `rally-mod stage <folder>`. It places props, fences, trees, bushes, signs, spectators and your own models, and takes things away: [references/scene.md](references/scene.md). `rally-mod things` lists over a hundred props. What works:
+
+- Something every few hundred metres that belongs there: a shrine at a fork, a log stack in a wood, bales on a stubble field, a stork's nest in a village.
+- Things in groups and rows, not one by one. An avenue of limes or a wall along a bend changes a whole stretch.
+- Corners somebody will remember: spectators, a barrier, a farm close to the road.
+- A crowd: `spectators` for a loose row, a few `ev_crowd_barrier` for a full one.
+- One to three models of what the place is known for, its church, castle, dam or bridge, built to their real size. `rally-mod model` makes a `.glb` from described shapes, without Blender.
+
+Try the road the other way round as well, or start it a little earlier: driving towards the church or the castle does more than any prop.
+
+**5. Repeat** steps 3 and 4 until no picture is dull, twice at the least. Then copy the best to `preview.jpg`, 16:9, and set `"preview": "preview.jpg"` in `mod.json`.
+
+Good to know:
+
+- **Credits.** The game shows the stage's author, licence and `sources` to whoever drives it. The map licences require that, so every line must be true and complete: what, whose, licence, link. The command adds the lines for all it fetched; never remove them. Add one with `--source` for the route and for whatever else you used. Use nothing from Google Maps, Google Earth or another source that does not allow it.
+- It ends with a test drive of the first 20 seconds. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route. Only somebody driving checks the rest.
+- `rally-mod stage <folder>` keeps what you edited in `mod.json`. It also gives an older stage today's scenery, from the road inside it: raise `version` and publish it again.
+- Keep it under 60 MB. `look` prints what the heaviest picture costs: stay below 1,000 draws and 10 million triangles.
 - There are no bridges, tunnels or snow. Where a road crosses itself at another height, one level cuts through the other.
 
 ### Car

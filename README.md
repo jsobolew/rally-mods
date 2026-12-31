@@ -1,6 +1,6 @@
 # RallySim mods
 
-[RallySim](https://worldrallysim.com) is a realistic rally simulator that runs in the browser, with tyre physics calculated 1,000 times a second. This repository lets you, or your AI agent, add to it: a GPX route becomes a stage, a glTF model becomes a car, a folder of recordings becomes a co-driver who reads the pacenotes.
+[RallySim](https://worldrallysim.com) is a realistic rally simulator that runs in the browser, with tyre physics calculated 1,000 times a second. This repository lets you, or your AI agent, add to it: a GPX route becomes a stage with its real hills, houses, fields and woods, a glTF model becomes a car, a folder of recordings becomes a co-driver who reads the pacenotes.
 
 Stages, cars, pacenotes, liveries and sponsor boards made by the people who play RallySim. This repository is the guide and the tools. The mods themselves are stored by the game.
 
@@ -12,7 +12,7 @@ In the game's main menu choose **Mods**: every mod is there, ready to pick and d
 
 Let an AI agent do it. Tell yours:
 
-> Get the RallySim mod skill from https://github.com/jsobolew/rally-mods (skills/rally-mod), read its SKILL.md and follow it. Make me a stage from this GPX file.
+> Get the RallySim mod skill from https://github.com/jsobolew/rally-mods (skills/rally-mod), read its SKILL.md and follow it. Make me a stage from this GPX file, look at the pictures of it and improve it until no kilometre is dull.
 
 [`skills/rally-mod`](skills/rally-mod) is a skill for Claude Code, Codex and other agents that read skills. Install it with one command:
 
@@ -33,6 +33,7 @@ By hand, the same commands work on their own with Node 20:
 ```sh
 npx github:jsobolew/rally-mods stage route.gpx "Forest Loop"
 npx github:jsobolew/rally-mods stage --invent 7 --km 2 "Copper Hollow"
+npx github:jsobolew/rally-mods look forest-loop
 npx github:jsobolew/rally-mods new car "Morav Kestrel"
 npx github:jsobolew/rally-mods pacenotes recordings "Calm Anna" --source "Read by me"
 npx github:jsobolew/rally-mods check morav-kestrel

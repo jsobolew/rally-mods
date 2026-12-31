@@ -9,7 +9,7 @@ export const LOOKS = { mediterranean: 'Umbrella pines, olives, scrub, rocks and 
 export const RIGHTS = { own: 'I made everything in it', permission: 'The makers gave me permission', licensed: 'Its parts are under free licences' };
 export const LICENCES = ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-NC-4.0', 'CC-BY-NC-SA-4.0', 'ODbL-1.0', 'MIT'];
 const MB = 1 << 20;
-export const LIMITS = { file: 95 * MB, mod: 400 * MB, shared: 60 * MB, model: 60 * MB, image: 25 * MB, preview: 2 * MB, json: 256 << 10, voice: 40 * MB, texture: 4096, triangles: [250e3, 800e3], stage: 900 * MB };
+export const LIMITS = { file: 95 * MB, mod: 400 * MB, shared: 60 * MB, model: 60 * MB, image: 25 * MB, preview: 2 * MB, json: 256 << 10, voice: 40 * MB, scenery: 12, piece: [60e3, 200e3],  texture: 4096, triangles: [250e3, 800e3], stage: 900 * MB };
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} .,'’()+/–-]{1,39}$/u, ID = /^[a-z0-9][a-z0-9-]{2,39}$/, PATH = /^(?!.*(?:^|\/)\.)[\w][\w ./-]{0,119}$/;
 const text = (v, most) => typeof v === 'string' && v.trim().length > 0 && v.length <= most && !/[<>\u0000-\u001f]/.test(v);
 const array = v => v === undefined ? [] : Array.isArray(v) ? v : [v];
@@ -31,7 +31,7 @@ export function takesIn(names, kinds = 'ogg|wav') {
 
 // The files a mod's mod.json names. Only these are ever downloaded.
 export function filesOf(m) {
-    const s = m?.[m?.type] ?? {}; return [...new Set([m?.preview, s.model, s.setup, s.image, ...array(s.boards), ...array(s.pack), s.aerial, s.voice, s.words].filter(f => typeof f === 'string'))];
+    const s = m?.[m?.type] ?? {}; return [...new Set([m?.preview, s.model, s.setup, s.image, ...array(s.boards), ...array(s.pack), s.aerial, ...array(m?.type === 'stage' ? s.models : undefined), s.voice, s.words].filter(f => typeof f === 'string'))];
 }
 
 export function checkManifest(m) {
@@ -59,7 +59,7 @@ export function checkManifest(m) {
     if (m.type === 'car') { path(s.model, '"car.model"', /\.glb$/i); need(Object.hasOwn(BASES, s.base ?? ''), `"car.base" must be ${Object.keys(CLASSES).join(', ')}: whose engine, gears and sound it uses.`); if (s.setup !== undefined) path(s.setup, '"car.setup"', /\.json$/i); }
     if (m.type === 'livery') { path(s.image, '"livery.image"', picture); need(Object.hasOwn(LIVERY_FOR, s.for ?? '') || ID.test(s.for ?? ''), `"livery.for" must be ${Object.keys(LIVERY_FOR).join(', ')} or the id of a car mod.`); }
     if (m.type === 'sponsors') { need(Array.isArray(s.boards) && s.boards.length >= 1 && s.boards.length <= 2, '"sponsors.boards" must list one or two pictures.'); array(s.boards).forEach((b, i) => path(b, `Board ${i + 1}`, picture)); need(s.event === undefined || typeof s.event === 'string' && NAME.test(s.event) && s.event.length <= 24, '"sponsors.event" must be at most 24 letters, digits and spaces.'); }
-    if (m.type === 'stage') { need(array(s.pack).length > 0 && array(s.pack).length <= 40, '"stage.pack" must name the stage file, or its parts in order.'); array(s.pack).forEach((b, i) => path(b, `Stage part ${i + 1}`, /\.(gz|pack|part\d+)$/i)); if (s.aerial !== undefined) path(s.aerial, '"stage.aerial"', picture); need(s.sky === undefined || Object.hasOwn(SKIES, s.sky), `"stage.sky" must be ${Object.keys(SKIES).join(', ')}.`); need(s.look === undefined || Object.hasOwn(LOOKS, s.look), `"stage.look" must be ${Object.keys(LOOKS).join(', ')}, or left out.`); }
+    if (m.type === 'stage') { need(array(s.pack).length > 0 && array(s.pack).length <= 40, '"stage.pack" must name the stage file, or its parts in order.'); array(s.pack).forEach((b, i) => path(b, `Stage part ${i + 1}`, /\.(gz|pack|part\d+)$/i)); if (s.aerial !== undefined) path(s.aerial, '"stage.aerial"', picture); if (s.models !== undefined) { need(Array.isArray(s.models) && s.models.length <= LIMITS.scenery, `"stage.models" must list at most ${LIMITS.scenery} models.`); array(s.models).slice(0, 40).forEach((b, i) => path(b, `Model ${i + 1}`, /\.glb$/i)); } need(s.sky === undefined || Object.hasOwn(SKIES, s.sky), `"stage.sky" must be ${Object.keys(SKIES).join(', ')}.`); need(s.look === undefined || Object.hasOwn(LOOKS, s.look), `"stage.look" must be ${Object.keys(LOOKS).join(', ')}, or left out.`); }
     if (m.type === 'pacenotes') { path(s.voice, '"pacenotes.voice"', /\.wav$/i); path(s.words, '"pacenotes.words"', /\.json$/i); }
     return { errors, warnings };
 }
@@ -89,7 +89,7 @@ const multiply = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c 
 const local = n => { if (n.matrix) return n.matrix; const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], [a, b, c] = n.scale ?? [1, 1, 1], [i, j, k] = n.translation ?? [0, 0, 0]; return [(1 - 2 * (y * y + z * z)) * a, 2 * (x * y + z * w) * a, 2 * (x * z - y * w) * a, 0, 2 * (x * y - z * w) * b, (1 - 2 * (x * x + z * z)) * b, 2 * (y * z + x * w) * b, 0, 2 * (x * z + y * w) * c, 2 * (y * z - x * w) * c, (1 - 2 * (x * x + y * y)) * c, 0, i, j, k, 1]; };
 const empty = () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], grow = (box, p) => { for (let i = 0; i < 3; i++) { box[i] = Math.min(box[i], p[i]); box[i + 3] = Math.max(box[i + 3], p[i]); } };
 
-export function inspectModel(b, own = false) { // own: a private mod may be as heavy as its owner's computer can bear
+function openModel(b) {
     const errors = [], warnings = [], facts = {}, stop = message => ({ errors: [message], warnings, facts });
     if (b.length < 20) return stop('The model is empty.'); const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
     if (v.getUint32(0, true) !== 0x46546c67 || v.getUint32(4, true) !== 2) return stop('The model is not a glTF 2.0 .glb file. In Blender: File, Export, glTF 2.0, format "glTF Binary (.glb)".');
@@ -105,6 +105,17 @@ export function inspectModel(b, own = false) { // own: a private mod may be as h
         for (const c of n.children ?? []) visit(c, m, own);
     }, unit = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; for (const i of g.scenes?.[g.scene ?? 0]?.nodes ?? []) visit(i, unit, -1);
     triangles = Math.round(triangles); if (!triangles) return stop('The model has no meshes in it.');
+    const chunk = 20 + v.getUint32(12, true) + 8; for (const i of g.images ?? []) { const w = g.bufferViews?.[i.bufferView]; if (!w) continue; const at = chunk + (w.byteOffset ?? 0), size = at + w.byteLength <= b.length && imageSize(b.subarray(at, at + w.byteLength)); if (size && Math.max(size.width, size.height) > LIMITS.texture) errors.push(`A texture is ${size.width} × ${size.height}; the most is ${LIMITS.texture} pixels a side.`); }
+    return { errors, warnings, facts, triangles, whole, corners, g };
+}
+// Something that stands beside the road of a stage: any size and shape, but light.
+export function inspectPiece(b, name) {
+    const m = openModel(b); if (!m.g) return { errors: m.errors.map(e => `${name}: ${e}`), warnings: [] }; const [few, most] = LIMITS.piece, [wide, high, long] = [0, 1, 2].map(i => m.whole[i + 3] - m.whole[i]), size = Math.max(wide, high, long), errors = [...m.errors], warnings = [...m.warnings];
+    if (m.triangles > most) errors.push(`It has ${m.triangles.toLocaleString('en')} triangles; the most is ${most.toLocaleString('en')}. Use Blender's Decimate modifier.`); else if (m.triangles > few) warnings.push(`${m.triangles.toLocaleString('en')} triangles is a lot for something beside the road.`); if (size > 400 || size < .1) warnings.push(`It is ${size.toFixed(2)} m across. Models are in metres.`); if (m.whole[1] > .5 || -m.whole[1] > 1 + high * .4) warnings.push(`Its lowest point is ${m.whole[1].toFixed(1)} m from its own zero. It stands on the ground where y is 0; what is below that is buried.`); if ((m.g.materials ?? []).length > 12) warnings.push(`${m.g.materials.length} materials is a lot; each one costs drawing time.`);
+    return { errors: errors.map(e => `${name}: ${e}`), warnings: warnings.map(e => `${name}: ${e}`) };
+}
+export function inspectModel(b, own = false) { // own: a private mod may be as heavy as its owner's computer can bear
+    const { errors, warnings, facts, triangles, whole, corners, g } = openModel(b); if (!g) return { errors, warnings, facts };
     const [wide, high, long] = [0, 1, 2].map(i => whole[i + 3] - whole[i]); Object.assign(facts, { triangles, length: +long.toFixed(2), width: +wide.toFixed(2), height: +high.toFixed(2) });
     if (triangles > LIMITS.triangles[1]) (own ? warnings : errors).push(`The model has ${triangles.toLocaleString('en')} triangles; the most is ${LIMITS.triangles[1].toLocaleString('en')}. Use Blender's Decimate modifier.`); else if (triangles > LIMITS.triangles[0]) warnings.push(`${triangles.toLocaleString('en')} triangles is a lot. Under ${LIMITS.triangles[0].toLocaleString('en')} runs well everywhere.`);
     if (wide > long) errors.push(`The model is wider than it is long (${wide.toFixed(1)} by ${long.toFixed(1)} m). Its nose must point along +Z, which is −Y in Blender.`); else if (long < 2.5 || long > 7) errors.push(`The model is ${long.toFixed(2)} m long. Cars are 3 to 6 m: in Blender set the size in metres and apply the scale (Ctrl A).`);
@@ -114,7 +125,6 @@ export function inspectModel(b, own = false) { // own: a private mod may be as h
     else { const c = corners.map(k => [0, 1, 2].map(i => (k[i] + k[i + 3]) / 2)), base = (c[0][2] + c[1][2] - c[2][2] - c[3][2]) / 2, track = (c[0][0] + c[2][0] - c[1][0] - c[3][0]) / 2; facts.wheelbase = +base.toFixed(3); facts.track = +track.toFixed(3);
         if (base < 0) errors.push('The front wheels are behind the rear ones. The nose must point along +Z, which is −Y in Blender.'); else if (track < 0) errors.push('The left and right wheels are swapped. With the nose along +Z, left is +X.'); }
     const names = (g.materials ?? []).map(m => m.name ?? ''); facts.materials = names.length; if (names.length > 40) warnings.push(`${names.length} materials is a lot; each one costs drawing time.`); if (!names.some(n => /glass|window/i.test(n))) warnings.push('No material is called "glass", so the windscreen camera cannot look through the windows.');
-    const chunk = 20 + v.getUint32(12, true) + 8; for (const i of g.images ?? []) { const w = g.bufferViews?.[i.bufferView]; if (!w) continue; const at = chunk + (w.byteOffset ?? 0), size = at + w.byteLength <= b.length && imageSize(b.subarray(at, at + w.byteLength)); if (size && Math.max(size.width, size.height) > LIMITS.texture) errors.push(`A texture is ${size.width} × ${size.height}; the most is ${LIMITS.texture} pixels a side.`); }
     return { errors, warnings, facts };
 }
 
@@ -170,7 +180,7 @@ export async function checkMod(manifest, read, { deep = true } = {}) {
     if (manifest.type === 'car') { const b = files.get(s.model); if (b.length > LIMITS.model) (manifest.private ? warnings : errors).push(`The model is ${(b.length / MB).toFixed(0)} MB; the most is ${LIMITS.model / MB} MB. Make its textures smaller.`); add(inspectModel(b, manifest.private)); if (s.setup) { let sheet = null; try { sheet = JSON.parse(new TextDecoder().decode(files.get(s.setup))); } catch { /* said below */ } if (files.get(s.setup).length > LIMITS.json || !sheet || typeof sheet !== 'object' || !sheet.front || !sheet.rear) errors.push(`${s.setup} is not a setup sheet. Start from one of the game's own.`); } }
     if (manifest.type === 'livery') { const size = picture(s.image, LIMITS.image); if (size && Math.max(size.width, size.height) > LIMITS.texture) errors.push(`The livery is ${size.width} × ${size.height}; the most is ${LIMITS.texture} pixels a side.`); }
     if (manifest.type === 'sponsors') for (const f of s.boards) { const size = picture(f, LIMITS.image); if (size && Math.abs(size.width / size.height / 3.6 - 1) > .25) warnings.push(`${f} is ${size.width} × ${size.height}. Boards are 3.6 times as wide as high (1296 × 360), so it will be fitted with bars.`); }
-    if (manifest.type === 'stage') { if (s.aerial) picture(s.aerial, LIMITS.image); if (deep) try { add(inspectStage(await gunzip(join(array(s.pack).map(f => files.get(f)))))); } catch (e) { errors.push(`The stage file cannot be unpacked: ${e.message}`); } }
+    if (manifest.type === 'stage') { if (s.aerial) picture(s.aerial, LIMITS.image); for (const f of array(s.models)) add(inspectPiece(files.get(f), f)); if (deep) try { add(inspectStage(await gunzip(join(array(s.pack).map(f => files.get(f)))))); } catch (e) { errors.push(`The stage file cannot be unpacked: ${e.message}`); } }
     if (manifest.type === 'pacenotes') { const b = files.get(s.voice), list = files.get(s.words); if (b.length > LIMITS.voice) errors.push(`The voice is ${(b.length / MB).toFixed(0)} MB; the most is ${LIMITS.voice / MB} MB.`); let words = null; try { if (list.length <= LIMITS.json) words = JSON.parse(new TextDecoder().decode(list)); } catch { /* said below */ } add(inspectVoice(b, words)); }
     return { errors, warnings, facts, bytes };
 }

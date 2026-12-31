@@ -8,7 +8,7 @@ const NOTES = {
     livery: 'One picture that replaces the car\'s own livery sheet, laid out the same way.',
     sponsors: 'One or two boards that line the start of the daylight stages, 1296 × 360 pixels.',
     pacenotes: 'A co-driver: `voice.wav` holds every call one after another and `words.json` says where each one is. Both were made from a folder of recordings by `rally-mod pacenotes`. Run that again to change them.',
-    stage: 'The stage file was made from a route by `rally-mod stage`. Run that again to change it. The parts belong together, in the order `mod.json` lists them.',
+    stage: 'The stage file was made from a route by `rally-mod stage`. Run it again with this folder to change it; `scene.json`, if there is one, holds what was placed by hand. The parts belong together, in the order `mod.json` lists them.',
 };
 // manifest: a finished mod.json. Returns { path: text }.
 export function scaffold(m) {
