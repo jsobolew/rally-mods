@@ -78,6 +78,8 @@ To try a mod before that, choose **Open a folder** on the Mods page. It also pla
 }
 ```
 
+`preview` is the picture in the game's menu, 16:9. `rally-mod look` and `rally-mod publish` photograph a stage that has none; for anything else, make one.
+
 `rights` is `own`, `permission` or `licensed`. A mod with something in it that you may not share, such as a model of a real car, takes `"private": true` instead: it plays in your own browser and cannot be published. The last line depends on `type`:
 
 | Type | Its line | Notes |
@@ -86,7 +88,7 @@ To try a mod before that, choose **Open a folder** on the Mods page. It also pla
 | `pacenotes` | `"pacenotes": { "voice": "voice.wav", "words": "words.json" }` | Made by `rally-mod pacenotes` from one WAV recording for each call; `--words` lists them. `voice` is 16-bit mono, 40 MB at most. `words` says where each call is: `{ "hp_left": [[0, 16531]] }`, first sample and number of samples, one pair a take. |
 | `livery` | `"livery": { "for": "skarvane", "image": "livery.jpg" }` | `for` is `skarvane` or the id of a car mod. |
 | `sponsors` | `"sponsors": { "boards": ["a.png", "b.png"], "event": "Harvest Rally" }` | Boards are 1296 × 360 pixels. `event` may be left out. |
-| `stage` | `"stage": { "pack": ["stage.pack.gz"], "sky": "baranowo" }` | Made by `rally-mod stage`. A big stage comes in parts, listed in order. `aerial` can name a picture from above. `"look": "mediterranean"` grows umbrella pines, olives, scrub, rocks and dry grass instead of northern woods. |
+| `stage` | `"stage": { "pack": ["stage.pack.gz"], "sky": "baranowo" }` | Made by `rally-mod stage`. A big stage comes in parts, listed in order. `aerial` can name a picture from above. `"look"` is what grows there and what the ground is like: `mediterranean`, `savanna`, `steppe` or `desert`; without it, green fields and woods. |
 
 ## Credits of a stage
 

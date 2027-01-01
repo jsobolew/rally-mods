@@ -31,7 +31,7 @@ If the person may not share something in the mod, a real maker's car for example
 
 A stage people want to drive looks like a place, not like a line through a field. The command fetches the real place, and that is the start. The rest is your work: **look at the pictures, find the dullest stretch, make it better, look again.** Do not stop at the first build.
 
-**1. Know the place.** Find out what somebody driving there would see: villages, landmarks, what grows, what the houses are built of. If you have no route file, [references/data.md](references/data.md) tells how to get a real road from OpenStreetMap, and which open services to ask for more. Never make up the coordinates of a real road.
+**1. Know the place.** Find out what somebody driving there would see: villages, landmarks, what grows, what the houses are built of. Without a route file, `rally-mod roads 48.87,16.65` finds the roads with the most bends near a place, writes each as a GPX file and prints the command that builds it; `--km`, `--near` and `--surface` narrow it down. For one certain road, and for which open services to ask for more, see [references/data.md](references/data.md). Never make up the coordinates of a real road.
 
 **2. Build it.**
 
@@ -41,8 +41,10 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 ```
 
 - The route is a GPX, KML or GeoJSON file, 0.5 to 30 km long, driven in the order it is drawn. `templates/stage/route.gpx` in this skill is one to try, with `--plain`.
-- It fetches lidar heights, a photograph from above, land cover, single trees and the map, and makes hills, houses, gardens, pavements, side roads, crops, woods, fences, lamps, signs, parked cars and spectators from them. It takes about half a minute. For this the coordinates of the road go to the public map services in [references/data.md](references/data.md). Say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody, and looks plain.
-- `--look mediterranean` has umbrella pines, olives, scrub, rocks and dry grass. It is chosen by itself for southern Europe; `--look northern` refuses it.
+- It fetches lidar heights, a photograph from above, land cover, single trees and the map, and makes hills, houses, gardens, pavements, side roads, crops, woods, fences, lamps, signs, parked cars and spectators from them. It takes about half a minute. For this the coordinates of the road go to the public map services in [references/data.md](references/data.md). Say so first if the route could be private, such as one from somebody's home. `--plain` asks nobody, makes up the hills, woods and side roads, and looks plain.
+- The look comes from the climate, the land cover and the colour of the ground in the photograph, anywhere on Earth: `northern` (green fields and woods, with the trees of the climate), `mediterranean` (umbrella pines, olives, scrub), `savanna` (high golden grass, flat-topped trees), `steppe` (open hills of tussock and stones, such as Iceland or Otago) or `desert` (bare earth, boulders, brush). The road and the earth take the place's own colour. The command says what it chose; `--look` chooses another.
+- **The back roads are baked with the stage, always.** Every road and track on the map of the land around is in it, out to the edge, not only those that meet the rally road. They are drawn, not driven. An invented or `--plain` stage gets made-up ones. There is nothing to switch on. The command prints `side roads` and `side road km`: a real place usually has 4 to 7 km for each km of the stage, and far fewer in a wilderness. If it says there are none, look at the map before you believe it.
+- If no map server answers it stops, because a stage without the map has no houses, side roads or fields. Wait some minutes and run it again: what has arrived is kept. Do not publish a stage made with `--without-map`.
 - `--surface` and `--width` should be the real road's. A narrower road drives better than a wide one.
 - `--invent` makes up a road, a different one for each number from 1 to 9999. Make a few with `--out`, compare them and keep one. For an invented road of a certain shape write the GPX yourself and add `--plain`. An invented place has nothing to fetch, so it needs the most of steps 3 to 5.
 
@@ -50,13 +52,15 @@ rally-mod stage --invent 7 --km 2 "Forest Loop" --author "Name"
 
 - Is there something to remember in it, or only grass and road?
 - Does it look like the real place? Compare with `aerial.jpg` and with photographs of it.
+- Do side roads leave the rally road where they do on `aerial.jpg`, and run on into the land? `--views over` shows it best.
 - Is anything wrong: floating, half buried, hidden in a tree, too big, facing the wrong way?
 - Can one tell this kilometre from the last one?
 
-The build also lists the stretches with hardly anything beside the road. Start with those.
+The build also lists the stretches with hardly anything beside the road, and what the place is known by: each landmark's name, its kilometre, side and distance. Start with those.
 
 **4. Make it better.** Write `scene.json` in the stage's folder and run `rally-mod stage <folder>`. It places props, fences, trees, bushes, signs, spectators and your own models, and takes things away: [references/scene.md](references/scene.md). `rally-mod things` lists over a hundred props. What works:
 
+- The places where a side road meets the rally road. Nobody forgets a junction with a shrine, a signpost, a bus stop or a few spectators.
 - Something every few hundred metres that belongs there: a shrine at a fork, a log stack in a wood, bales on a stubble field, a stork's nest in a village.
 - Things in groups and rows, not one by one. An avenue of limes or a wall along a bend changes a whole stretch.
 - Corners somebody will remember: spectators, a barrier, a farm close to the road.
@@ -65,13 +69,15 @@ The build also lists the stretches with hardly anything beside the road. Start w
 
 Try the road the other way round as well, or start it a little earlier: driving towards the church or the castle does more than any prop.
 
-**5. Repeat** steps 3 and 4 until no picture is dull, twice at the least. Then copy the best to `preview.jpg`, 16:9, and set `"preview": "preview.jpg"` in `mod.json`.
+**5. Repeat** steps 3 and 4 until no picture is dull, twice at the least.
+
+**6. Its picture in the menu** is what makes people choose it. `look` takes one by itself, a car on the road where there is the most to see, as `thumbnail.jpg`, and `publish` takes a new one if the stage was built again since. Open it. If another picture shows better what the stage is about, such as its castle, copy that to `preview.jpg`, 16:9, and set `"preview": "preview.jpg"` in `mod.json`: then it stays as it is.
 
 Good to know:
 
 - **Credits.** The game shows the stage's author, licence and `sources` to whoever drives it. The map licences require that, so every line must be true and complete: what, whose, licence, link. The command adds the lines for all it fetched; never remove them. Add one with `--source` for the route and for whatever else you used. Use nothing from Google Maps, Google Earth or another source that does not allow it.
 - It ends with a test drive of the first 20 seconds. "Could not stay on the road" means corners too tight or a road too narrow: raise `--width` or smooth the route. Only somebody driving checks the rest.
-- `rally-mod stage <folder>` keeps what you edited in `mod.json`. It also gives an older stage today's scenery, from the road inside it: raise `version` and publish it again.
+- `rally-mod stage <folder>` keeps what you edited in `mod.json`. It also gives an older stage today's scenery and all its back roads, from the road inside it: raise `version` and publish it again. Stages made before January 2027 have only the side roads within 260 m of the rally road.
 - Keep it under 60 MB. `look` prints what the heaviest picture costs: stay below 1,000 draws and 10 million triangles.
 - There are no bridges, tunnels or snow. Where a road crosses itself at another height, one level cuts through the other.
 

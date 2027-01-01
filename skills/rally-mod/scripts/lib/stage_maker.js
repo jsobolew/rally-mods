@@ -32,13 +32,33 @@ export function compileWorld(m, buildings, walls = new Float32Array(0)) {
 // ---- The road's line ----
 const resample = (line, step) => { const out = [line[0]]; let left = step; for (let i = 1; i < line.length; i++) { let [ax, az] = line[i - 1]; const [bx, bz] = line[i]; let l = hypot(bx - ax, bz - az); while (l >= left) { ax += (bx - ax) * left / l; az += (bz - az) * left / l; out.push([ax, az]); l -= left; left = step; } left -= l; } return out; };
 const blur = (a, sigma) => { const r = ceil(sigma * 2.5), w = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma))), n = a.length; return Float64Array.from(a, (_, i) => { let s = 0, t = 0; const q = min(r, i, n - 1 - i); for (let k = -q; k <= q; k++) { s += a[i + k] * w[k + r]; t += w[k + r]; } return s / t; }); };
+const radiusAt = (line, i, n) => { const [ax, az] = line[i - n], [bx, bz] = line[i], [cx, cz] = line[i + n], area = abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2; return hypot(bx - ax, bz - az) * hypot(cx - bx, cz - bz) * hypot(cx - ax, cz - az) / (4 * area || 1e-9); };
+// Opens out corners a car cannot take, as a map draws a hairpin as a point. Two places on a road that never turns tighter than a
+// circle are at least as far apart as on that circle, so the ones that are closer push each other away, and a hairpin opens into
+// a loop like a real one. Its two legs also keep room between them. Each corner is worked on by itself and the rest stays put.
+const CIRCLE = 9.5, LEGS = 10, GRAIN = 2, HALF_TURN = floor(Math.PI * CIRCLE / 2 / GRAIN);
+function openCorners(line) {
+    const pushes = (l, from, to, push) => { // calls push for every pair that is too close; says how far off the worst is
+        let worst = 0; const pair = (a, b, want) => { const dx = l[b][0] - l[a][0], dz = l[b][1] - l[a][1], d = hypot(dx, dz), short = want - d; if (short < .02 * want) return; worst = max(worst, short / want); push(a, b, short / 2, dx / (d || 1), dz / (d || 1)); };
+        for (let i = from + 1; i < to - 1; i++) for (let n = 1; n <= HALF_TURN && i - n >= from && i + n < to; n++) pair(i - n, i + n, 2 * CIRCLE * Math.sin(n * GRAIN / CIRCLE));
+        for (let i = from; i < to - 1; i++) for (let j = i + 2 * HALF_TURN; j < min(to - 1, i + 90); j++) { const gap = hypot(l[j][0] - l[i][0], l[j][1] - l[i][1]); if (gap > LEGS) { j += floor((gap - LEGS) / GRAIN / 2); continue; } if ((l[i + 1][0] - l[i][0]) * (l[j + 1][0] - l[j][0]) + (l[i + 1][1] - l[i][1]) * (l[j + 1][1] - l[j][1]) < 0) pair(i, j, LEGS); }
+        return worst; };
+    for (let pass = 0; pass < 4; pass++) {
+        line = resample(line, GRAIN); const busy = []; pushes(line, 0, line.length, (a, b) => { const q = [max(0, a - 25), min(line.length, b + 26)]; busy.push(q); }); if (!busy.length) break;
+        busy.sort((a, b) => a[0] - b[0]); const parts = []; for (const q of busy) if (parts.length && q[0] <= parts.at(-1)[1]) parts.at(-1)[1] = max(parts.at(-1)[1], q[1]); else parts.push(q);
+        const out = []; let done = 0; for (const [a, b] of parts) { out.push(...line.slice(done, a)); done = b; let l = line.slice(a, b);
+            for (let t = 0; t < 500; t++) { if (t && !(t % 10)) { const end = l.at(-1); l = resample(l, GRAIN); if (hypot(end[0] - l.at(-1)[0], end[1] - l.at(-1)[1]) > GRAIN / 2) l.push(end); else l[l.length - 1] = end; } const n = l.length, mx = new Float64Array(n), mz = new Float64Array(n), c = new Float64Array(n); if (pushes(l, 0, n, (p, q, by, x, z) => { mx[p] -= x * by; mz[p] -= z * by; c[p]++; mx[q] += x * by; mz[q] += z * by; c[q]++; }) < .03) break; l = l.map((p, i) => i < 2 && a || i > n - 3 && b < line.length || !c[i] ? p : [p[0] + mx[i] / c[i], p[1] + mz[i] / c[i]]); }
+            out.push(...l); }
+        line = [...out, ...line.slice(done)];
+    }
+    line = resample(line, 1); const x = blur(line.map(p => p[0]), 1.6), z = blur(line.map(p => p[1]), 1.6); return Array.from(x, (v, i) => [v, z[i]]);
+}
 export function centreLine(points) {
     const lat0 = points[0].lat, lon0 = points[0].lon, east = 111320 * Math.cos(lat0 * Math.PI / 180), north = 110540, project = (lat, lon) => [(lon - lon0) * east, (lat - lat0) * north];
     let line = points.map(p => project(p.lat, p.lon)); line = line.filter((p, i) => !i || hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) > .5); if (line.length < 2) throw new Error('The road has no length.');
     for (const sigma of [3, 2]) { const l = resample(line, 2); if (l.length < 20) throw new Error('The road is too short. A stage needs at least 500 m.'); const x = blur(l.map(p => p[0]), sigma), z = blur(l.map(p => p[1]), sigma); line = Array.from(x, (v, i) => [v, z[i]]); }
-    // Open out corners a car cannot take: no tighter than nine metres.
-    for (let round = 0, tight = 1; tight && round < 80; round++) { tight = 0; const next = line.map(p => [...p]); for (let i = 3; i < line.length - 3; i++) { const [ax, az] = line[i - 3], [bx, bz] = line[i], [cx, cz] = line[i + 3], area = abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2, r = hypot(bx - ax, bz - az) * hypot(cx - bx, cz - bz) * hypot(cx - ax, cz - az) / (4 * area || 1e-9); if (r < 9) { tight++; next[i] = [mix(bx, (ax + cx) / 2, .5), mix(bz, (az + cz) / 2, .5)]; } } line = next; }
-    return { line: resample(line, ROW), project, unproject: (x, z) => [lat0 + z / north, lon0 + x / east], lat0, lon0 };
+    const drawn = resample(points.map(p => project(p.lat, p.lon)), 2); line = openCorners(line); // drawn: as the map has it
+    return { line: resample(line, ROW), drawn, project, unproject: (x, z) => [lat0 + z / north, lon0 + x / east], lat0, lon0 };
 }
 
 // The box of land a stage takes up, before anything is known about it: for the aerial photograph, which must cover it exactly.
@@ -50,9 +70,10 @@ export function boundsOf(points) { const { line, unproject } = centreLine(points
 
 // o: { name, id, points, surface, width, forest 0-1, seed, module, progress, look?, scene? }, and of the real place, each only if known:
 // heights(lat, lon), fine (the heights are lidar), map { ways, areas, nodes }, canopy [[lat, lon, height]] within reach metres, landcover(lat, lon), photo { colour(lat, lon) }
+// An invented place has byroads instead of a map: [{ tags, line }], from byroads() in roads.js.
 export async function makeStage(o) {
     const say = async t => { o.progress?.(t); await new Promise(r => setTimeout(r)); }, seed = (o.seed ?? 1) * 7919 | 0, sealed = o.surface === 'tarmac', half = clamp(o.width ?? 5.5, ...RANGE.width) / 2, warnings = [];
-    await say('Laying out the road'); const { line, project, unproject, lat0, lon0 } = centreLine(o.points), rows = line.length, km = rows * ROW / 1000;
+    await say('Laying out the road'); const { line, drawn, project, unproject, lat0, lon0 } = centreLine(o.points), rows = line.length, km = rows * ROW / 1000;
     if (km < RANGE.km[0]) throw new Error(`The road is ${round(km * 1000)} m long. A stage needs at least ${RANGE.km[0] * 1000} m.`); if (km > RANGE.km[1]) throw new Error(`The road is ${km.toFixed(1)} km long. The most is ${RANGE.km[1]} km: cut it into two stages.`);
     const land = o.heights ? (x, z) => o.heights(...unproject(x, z)) : (x, z) => hills(x, z, seed), raw = Float64Array.from(line, ([x, z]) => land(x, z)); if (!raw.every(Number.isFinite)) throw new Error('There are no heights for part of this road.');
     const level = blur(raw, o.fine ? 7 : 16), climb = .17 * ROW; for (let i = 1; i < rows; i++) level[i] = clamp(level[i], level[i - 1] - climb, level[i - 1] + climb); for (let i = rows - 2; i >= 0; i--) level[i] = clamp(level[i], level[i + 1] - climb, level[i + 1] + climb); const deck = blur(level, o.fine ? 4 : 7);
@@ -100,7 +121,7 @@ export async function makeStage(o) {
     const forest = clamp(o.forest ?? .5, 0, 1), wood = (x, z) => noise(x / 210, z / 210, seed + 5) * .7 + noise(x / 60, z / 60, seed + 6) * .3 < forest * .92 - .04;
     let C = 2; while (w / C * (d / C) > 6e6) C += .5; const cx = floor(w / C), cz = floor(d / C), maxZ = minZ + d, clearance = new Float32Array(cx * cz).fill(63.75);
     for (let r = 0; r < rows; r += 2) { const [x, z] = line[r], R = 62 + half; for (let j = max(0, floor((maxZ - z - R) / C)); j <= min(cz - 1, (maxZ - z + R) / C); j++) for (let i = max(0, floor((x - R - minX) / C)); i <= min(cx - 1, (x + R - minX) / C); i++) { const q = hypot(minX + (i + .5) * C - x, maxZ - (j + .5) * C - z) - half; if (q < clearance[j * cx + i]) clearance[j * cx + i] = q; } }
-    await say('Dressing the roadside'); const dressed = dress({ line, half, sealed, near, ground, land, offset, project, unproject, grid: { cx, cz, C, minX, maxZ }, clearance, seed, hash, noise, buildings, map: o.map, canopy: o.canopy, reach: o.reach, landcover: o.landcover, photo: o.photo, town, km, look: o.look, wood, scene }), { trees, species, bushes, cover, facts } = dressed; warnings.push(...dressed.warnings);
+    await say('Dressing the roadside'); const dressed = dress({ line, drawn, half, sealed, near, ground, land, offset, project, unproject, grid: { cx, cz, C, minX, maxZ }, clearance, seed, hash, noise, buildings, map: o.map, byroads: o.byroads, canopy: o.canopy, reach: o.reach, landcover: o.landcover, photo: o.photo, town, km, look: o.look, flora: o.flora, wood, scene }), { trees, species, bushes, cover, facts } = dressed; warnings.push(...dressed.warnings);
 
     await say('Packing the stage'); const stations = []; for (let i = 0; i < rows; i += ROUTE / ROW) stations.push(i); const n = stations.length, startIndex = 8, finishIndex = n - 16, route = new Float32Array(n * 3); stations.forEach((i, k) => route.set([-line[i][0], deck[i] - offset, line[i][1]], k * 3));
     const look = (() => { let f = [0, 1, 2].map(k => route[(startIndex + 4) * 3 + k] - route[startIndex * 3 + k]); const l = hypot(...f); f = f.map(v => v / l); const yaw = Math.atan2(f[0], f[2]) / 2, pitch = -Math.asin(f[1]) / 2, a = Math.sin(yaw), b = Math.cos(yaw), c = Math.sin(pitch), e = Math.cos(pitch); return [b * c, a * e, -a * c, b * e]; })(), start = [route[startIndex * 3], route[startIndex * 3 + 1] + .85, route[startIndex * 3 + 2], ...look];
@@ -113,15 +134,16 @@ export async function makeStage(o) {
     };
     const corner = (x, z) => unproject(x, z), [south, west] = corner(minX, minZ), [north, east] = corner(minX + w, maxZ), index = {}, body = []; let at = 0;
     for (const [name, data] of Object.entries(sections)) { index[name] = [at, data.length]; const pad = -data.length & 15; body.push(data, new Uint8Array(pad)); at += data.length + pad; }
-    let header = JSON.stringify({ name: o.name, slug: o.id, made: 2, ...(o.photo?.tone && { tone: o.look === 'mediterranean' ? o.photo.tone.slice(0, 4) : o.photo.tone }), sealed, marked: sealed && half >= 2.6, car: 2, equipment: sealed ? 1 : 0, start, startIndex, timing: { start, startIndex, finishIndex }, heightOffset: offset, lat0, lon0, grid: { nx, nz, minX, minZ, cell, base: low - offset, step }, cover: { nx: cx, nz: cz, minX, maxZ, cell: C }, orthoBounds: [west, south, east, north], sections: index }); header += ' '.repeat(-(12 + new TextEncoder().encode(header).length) & 15);
+    let header = JSON.stringify({ name: o.name, slug: o.id, made: 2, ...(o.photo?.tone && { tone: o.look ? o.photo.tone.slice(0, 4) : o.photo.tone }), ...(o.look && o.soil && { soil: o.soil }), sealed, marked: sealed && half >= 2.6, car: 2, equipment: sealed ? 1 : 0, start, startIndex, timing: { start, startIndex, finishIndex }, heightOffset: offset, lat0, lon0, grid: { nx, nz, minX, minZ, cell, base: low - offset, step }, cover: { nx: cx, nz: cz, minX, maxZ, cell: C }, orthoBounds: [west, south, east, north], sections: index }); header += ' '.repeat(-(12 + new TextEncoder().encode(header).length) & 15);
     const h = new TextEncoder().encode(header), front = new Uint8Array(12); front.set(new TextEncoder().encode('RWEBPK01')); new DataView(front.buffer).setUint32(8, h.length, true);
     return { bytes: concat([front, h, ...body]), warnings, facts: { km: +km.toFixed(1), climb: round(max(...stations.map(i => deck[i])) - min(...stations.map(i => deck[i]))), buildings: buildings.length, ...facts }, tally: dressed.tally, bare: dressed.bare, models: [...new Set(dressed.dressing.models.map(m => m[0]))], line: stations.map(i => line[i]) };
 }
 
-// Drives the first seconds with a simple driver, to see that the car stands on the road and can follow it.
+// Drives the first seconds with a careful driver, who brakes for the bends ahead, to see that the car stands on the road and can
+// follow it.
 export function tryStage(Physics, module, pack, seconds = 20) {
-    const p = new Physics(module, pack), r = pack.section('route', Float32Array), n = r.length / 3; p.service({ car: 0, sheet: '', conditions: 0 }); p.direct(true); p.gearbox(1); let k = pack.meta.startIndex, worst = 0; const from = k;
-    for (let t = 0; t < seconds * 20; t++) { const s = p.state, d = i => (r[i * 3] - s[1]) ** 2 + (r[i * 3 + 2] - s[3]) ** 2; while (k + 1 < n && d(k + 1) < d(k)) k++; const v = abs(s[8]), a = min(n - 1, k + 2 + round(v * .12)), [x, y, z, w] = s.subarray(4, 8), fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), dx = r[a * 3] - s[1], dz = r[a * 3 + 2] - s[3], turn = Math.atan2(fz * dx - fx * dz, fx * dx + fz * dz); if (t > 20) worst = max(worst, sqrt(d(k)));
-        if (!Number.isFinite(s[1]) || s[2] < r[k * 3 + 1] - 6) { p.m._web_destroy(p.sim); return { ok: false, metres: (k - from) * ROUTE, why: 'The car fell through the ground.' }; } p.step(50, clamp(-turn * 2.2, -1, 1), t < 20 ? 0 : v < 14 ? .6 : .1, v > 17 ? .5 : 0); }
+    const p = new Physics(module, pack), r = pack.section('route', Float32Array), n = r.length / 3; p.service({ car: 0, sheet: '', conditions: 0 }); p.direct(true); p.gearbox(1); const flat = Array.from({ length: n }, (_, i) => [r[i * 3], r[i * 3 + 2]]), pace = Float64Array.from({ length: n }, (_, i) => i && i < n - 1 ? min(17, sqrt(4.5 * radiusAt(flat, i, 1))) : 17); for (let i = n - 2; i >= 0; i--) pace[i] = min(pace[i], sqrt(pace[i + 1] ** 2 + 2 * 3.5 * ROUTE)); let k = pack.meta.startIndex, worst = 0; const from = k;
+    for (let t = 0; t < seconds * 20; t++) { const s = p.state, d = i => (r[i * 3] - s[1]) ** 2 + (r[i * 3 + 2] - s[3]) ** 2; while (k + 1 < n && d(k + 1) < d(k)) k++; if (k > n - 8) break; const v = abs(s[8]), a = min(n - 1, k + 2 + round(v * .12)), [x, y, z, w] = s.subarray(4, 8), fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), dx = r[a * 3] - s[1], dz = r[a * 3 + 2] - s[3], turn = Math.atan2(fz * dx - fx * dz, fx * dx + fz * dz); if (t > 20) worst = max(worst, sqrt(d(k)));
+        if (!Number.isFinite(s[1]) || s[2] < r[k * 3 + 1] - 6) { p.m._web_destroy(p.sim); return { ok: false, metres: (k - from) * ROUTE, why: 'The car fell through the ground.' }; } p.step(50, clamp(-turn * 2.2, -1, 1), t < 20 ? 0 : v < pace[k] - 3 ? .6 : v < pace[k] ? .1 : 0, v > pace[k] + 2 ? .7 : v > pace[k] ? .3 : 0); }
     p.m._web_destroy(p.sim); const metres = (k - from) * ROUTE; return { ok: metres > 60 && worst < 9, metres, off: +worst.toFixed(1), why: metres <= 60 ? 'The car could not get away from the start.' : worst >= 9 ? 'The car could not stay on the road.' : '' };
 }

@@ -5,7 +5,8 @@ export const TYPES = { car: 'Car', livery: 'Livery', sponsors: 'Sponsors', stage
 export const CLASSES = { rally2: 0, rally1: 1, wrc: 2 }, BASES = { ...CLASSES, fabia: 0, yaris: 1, focus: 2 }; // the last three: how mods called them at first
 export const LIVERY_FOR = { skarvane: 0, rally2: 0, rally1: 1, wrc: 2 }; // the game's own cars, which have one livery sheet each
 export const SKIES = { baranowo: 'Fields, summer afternoon', ouninpohja: 'Forest, clear', col_de_turini_full: 'Mountains, morning' };
-export const LOOKS = { mediterranean: 'Umbrella pines, olives, scrub, rocks and dry grass' }; // what grows beside the road; without one, the fields and woods of the north
+// What grows beside the road, and what its ground is like; without one, the green fields and woods of the north.
+export const LOOKS = { mediterranean: 'Umbrella pines, olives, scrub, rocks and dry grass', desert: 'Bare earth in its own colour, boulders, brush and low junipers', savanna: 'High golden grass, flat-topped thorn trees and bushes', steppe: 'Open hills of dry tussock, stones and few trees: Iceland, Otago, Patagonia, the high plains' };
 export const RIGHTS = { own: 'I made everything in it', permission: 'The makers gave me permission', licensed: 'Its parts are under free licences' };
 export const LICENCES = ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-NC-4.0', 'CC-BY-NC-SA-4.0', 'ODbL-1.0', 'MIT'];
 const MB = 1 << 20;

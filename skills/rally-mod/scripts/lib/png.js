@@ -16,11 +16,16 @@ export function encodePng(width, height, rgb) {
     const raw = Buffer.alloc((width * 3 + 1) * height); for (let y = 0; y < height; y++) raw.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1);
     return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
-// The road seen from above. line: [[east, north], …].
+// The road seen from above, for a stage that has not been photographed yet. line: [[east, north], …].
+const GROUND = [43, 53, 36];
 export function routePicture(line, width = 1280, height = 720) {
     const xs = line.map(p => p[0]), ys = line.map(p => p[1]), [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], k = Math.min((width - 160) / (b - a || 1), (height - 140) / (d - c || 1)), px = line.map(([x, y]) => [width / 2 + (x - (a + b) / 2) * k, height / 2 - (y - (c + d) / 2) * k]), rgb = new Uint8Array(width * height * 3);
-    for (let i = 0; i < rgb.length; i += 3) rgb.set([43, 53, 36], i);
+    for (let i = 0; i < rgb.length; i += 3) rgb.set(GROUND, i);
     const dot = (x, y, r, tint) => { for (let j = Math.max(0, Math.floor(y - r)); j <= Math.min(height - 1, y + r); j++) for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(width - 1, x + r); i++) if ((i - x) ** 2 + (j - y) ** 2 <= r * r) rgb.set(tint, (j * width + i) * 3); };
     for (const [r, tint] of [[10, [18, 22, 15]], [5, [255, 194, 26]]]) for (let i = 1; i < px.length; i++) { const [p, q] = [px[i - 1], px[i]], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2) || 1; for (let t = 0; t <= n; t++) dot(p[0] + (q[0] - p[0]) * t / n, p[1] + (q[1] - p[1]) * t / n, r, tint); }
     for (const [p, tint] of [[px[0], [127, 220, 140]], [px.at(-1), [255, 111, 94]]]) { dot(...p, 16, [18, 22, 15]); dot(...p, 12, tint); } return encodePng(width, height, rgb);
+}
+// Whether a picture is only such a drawing: its size, and the plain ground in all four corners.
+export function isDrawing(file) {
+    let p; try { p = decodePng(file); } catch { return false; } const { width: w, height: h, channels: n, data } = p; return w === 1280 && h === 720 && [0, w - 1, (h - 1) * w, h * w - 1].every(i => GROUND.every((v, k) => data[i * n + k] === v));
 }

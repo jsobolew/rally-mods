@@ -10,7 +10,9 @@
 | Satellite picture, 10 m | Sentinel-2 cloudless | everywhere else |
 | Land cover, 10 m | ESA WorldCover | everywhere |
 | Single trees and their heights | Meta and WRI canopy heights | everywhere |
-| Houses and their storeys, roads, walls, fences, fields, woods, water, lamps, bus stops, benches, crosses, towers, power lines, place names | OpenStreetMap | everywhere, as well as people have drawn it |
+| Climate, about 10 km: which look, which trees | Köppen-Geiger maps by Beck et al. | everywhere, in the skill itself |
+| Every road and track on the stage's land | OpenStreetMap | everywhere, as well as people have drawn it |
+| Houses and their storeys, walls, fences, fields, woods, water, lamps, bus stops, benches, crosses, towers, power lines, place names | OpenStreetMap | everywhere, as well as people have drawn it |
 
 It prints what it found and what it did not. A service that is down is left out: run the command again later.
 
@@ -18,7 +20,11 @@ It prints what it found and what it did not. A service that is down is left out:
 
 ## Get a road when nobody gave you a file
 
-Never make up the coordinates of a real road. Take them from OpenStreetMap, and check the road with the person if more than one could be meant:
+Never make up the coordinates of a real road. Take them from OpenStreetMap, and check the road with the person if more than one could be meant.
+
+`rally-mod roads <latitude,longitude>` does it for a place: it joins the map's roads from junction to junction, keeps those with the most bends and writes `roads/road-1.gpx` and so on. `--surface gravel` leaves out sealed ones. Where it says "the map does not say", the surface is a guess: look at the photograph, or ask.
+
+For one certain road, ask for it by its number or name:
 
 ```sh
 curl -s https://overpass-api.de/api/interpreter -A stage-maker --data-urlencode 'data=[out:json];way["highway"]["ref"="SP29"](42.73,10.13,42.81,10.25);out tags geom;'
